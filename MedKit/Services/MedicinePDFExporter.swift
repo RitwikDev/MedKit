@@ -99,7 +99,17 @@ struct MedicinePDFExporter: Transferable {
     }
     
     // MARK: - HTML Generation
-    
+
+    /// Escapes user-entered text so characters like `<` and `&` render literally instead of being parsed as HTML.
+    private func escapeHTML(_ text: String) -> String {
+        text
+            .replacingOccurrences(of: "&", with: "&amp;")
+            .replacingOccurrences(of: "<", with: "&lt;")
+            .replacingOccurrences(of: ">", with: "&gt;")
+            .replacingOccurrences(of: "\"", with: "&quot;")
+            .replacingOccurrences(of: "'", with: "&#39;")
+    }
+
     private func generateHTMLForMedicine() -> String {
         let formatter = DateFormatter()
         formatter.dateStyle = .medium
@@ -138,15 +148,15 @@ struct MedicinePDFExporter: Transferable {
         
         // Header
         html += "<div class='header'>"
-        html += "<h1>\(medicine.name)</h1>"
+        html += "<h1>\(escapeHTML(medicine.name))</h1>"
         if let strength = medicine.strengthAmount, let unit = medicine.strengthUnit {
             let val = strength.truncatingRemainder(dividingBy: 1) == 0 ? String(format: "%.0f", strength) : String(format: "%.2f", strength)
-            html += "<div class='header-value'>Strength: \(val) \(unit)</div>"
+            html += "<div class='header-value'>Strength: \(val) \(escapeHTML(unit))</div>"
         }
         if !medicine.tags.isEmpty {
             html += "<div class='tag-container'>"
             for tag in medicine.tags {
-                html += "<span class='tag'>\(tag.value)</span>"
+                html += "<span class='tag'>\(escapeHTML(tag.value))</span>"
             }
             html += "</div>"
         }
@@ -168,10 +178,10 @@ struct MedicinePDFExporter: Transferable {
         if !medicine.composition.isEmpty {
             html += "<div class='section'><h2>Composition</h2><ul>"
             for ing in medicine.composition {
-                var text = "<strong>\(ing.name)</strong>"
+                var text = "<strong>\(escapeHTML(ing.name))</strong>"
                 if let a = ing.strengthAmount, let u = ing.strengthUnit {
                     let val = a.truncatingRemainder(dividingBy: 1) == 0 ? String(format: "%.0f", a) : String(format: "%.2f", a)
-                    text += " <span class='bullet-label'>(\(val) \(u))</span>"
+                    text += " <span class='bullet-label'>(\(val) \(escapeHTML(u)))</span>"
                 }
                 html += "<li style='page-break-inside: avoid;'>\(text)</li>"
             }
@@ -207,7 +217,7 @@ struct MedicinePDFExporter: Transferable {
         if let stock = medicine.stock {
             html += "<div class='section'><h2>Inventory</h2><div class='grid'>"
             let val = stock.quantity.truncatingRemainder(dividingBy: 1) == 0 ? String(format: "%.0f", stock.quantity) : String(format: "%.2f", stock.quantity)
-            html += "<div class='cell'><span class='label'>Currently Available</span><span class='value'>\(val) \(stock.unit)</span></div>"
+            html += "<div class='cell'><span class='label'>Currently Available</span><span class='value'>\(val) \(escapeHTML(stock.unit))</span></div>"
             if stock.endDate != .distantFuture {
                 html += "<div class='cell'><span class='label'>Estimated Depletion</span><span class='value'>\(formatter.string(from: stock.endDate))</span></div>"
             }
@@ -220,22 +230,22 @@ struct MedicinePDFExporter: Transferable {
             html += "<div class='section'><h2>Additional Information</h2>"
             for field in customFields {
                 html += "<div class='item-block'>"
-                html += "<span class='label'>\(field.getLabel())</span>"
+                html += "<span class='label'>\(escapeHTML(field.getLabel()))</span>"
                 switch field.getValue() {
                 case .text(let t):
-                    html += "<div class='value'>\(t)</div>"
+                    html += "<div class='value'>\(escapeHTML(t))</div>"
                 case .date(let d):
                     html += "<div class='value'>\(formatter.string(from: d))</div>"
                 case .list(let arr):
                     html += "<ul>"
-                    for item in arr { html += "<li>\(item)</li>" }
+                    for item in arr { html += "<li>\(escapeHTML(item))</li>" }
                     html += "</ul>"
                 case .documents(let docs):
                     html += "<ul>"
                     for doc in docs {
                         let e = doc.documentExtension.lowercased()
                         let p = ["pdf", "jpg", "jpeg", "png", "heic", "txt", "text", "docx", "doc", "xlsx", "xls", "pages", "numbers"].contains(e) || doc.documentType == .photo
-                        let name = "\(doc.name).\(doc.documentExtension)"
+                        let name = escapeHTML("\(doc.name).\(doc.documentExtension)")
                         if p {
                             html += "<li>\(name) <span class='bullet-label'>(Attached)</span></li>"
                         } else {
@@ -436,38 +446,60 @@ struct MedicinePDFExporter: Transferable {
 class RichDocumentConverter: NSObject, WKNavigationDelegate {
     private var webView: WKWebView?
     private var continuation: CheckedContinuation<Data?, Never>?
-    
+
+    /// Give up on documents WebKit never finishes loading, so the export (and its blocking spinner) always ends.
+    private let timeout: Duration = .seconds(30)
+
     func convertToPDF(data: Data, fileExtension: String) async -> Data? {
         let fileName = UUID().uuidString
         let tempURL = FileManager.default.temporaryDirectory
             .appendingPathComponent(fileName)
             .appendingPathExtension(fileExtension)
-        
+
         do {
             try data.write(to: tempURL)
         } catch {
             return nil
         }
-        
+        defer { try? FileManager.default.removeItem(at: tempURL) }
+
         let webView = WKWebView(frame: CGRect(x: 0, y: 0, width: 595, height: 842))
         self.webView = webView
         webView.navigationDelegate = self
-        
+
+        let timeoutTask = Task { [weak self, timeout] in
+            try? await Task.sleep(for: timeout)
+            guard !Task.isCancelled else { return }
+            self?.finish(with: nil)
+        }
+        defer { timeoutTask.cancel() }
+
         return await withCheckedContinuation { continuation in
             self.continuation = continuation
             webView.loadFileURL(tempURL, allowingReadAccessTo: tempURL.deletingLastPathComponent())
         }
     }
-    
-    func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
-        let pdfData = renderWebViewToPDF(webView: webView)
-        continuation?.resume(returning: pdfData)
+
+    /// Resumes the conversion exactly once, whichever of load, failure or timeout happens first.
+    private func finish(with data: Data?) {
+        continuation?.resume(returning: data)
         continuation = nil
+        webView?.stopLoading()
+        webView?.navigationDelegate = nil
+        webView = nil
     }
-    
+
+    func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+        finish(with: renderWebViewToPDF(webView: webView))
+    }
+
     func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
-        continuation?.resume(returning: nil)
-        continuation = nil
+        finish(with: nil)
+    }
+
+    // Files that can't be opened at all (corrupt or unsupported) fail here rather than in `didFail`.
+    func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
+        finish(with: nil)
     }
     
     private func renderWebViewToPDF(webView: WKWebView) -> Data {

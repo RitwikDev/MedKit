@@ -12,6 +12,7 @@ public enum AppError: LocalizedError, Equatable {
     case databaseFetchFailed
     case databaseSaveFailed
     case databaseDeleteFailed
+    case medicineNotFound
     case cameraUnavailable
     case scanImageProcessingFailed
     case scanUnreadableLabel
@@ -34,6 +35,8 @@ public enum AppError: LocalizedError, Equatable {
             return String(localized: "Unable to save your changes. Please check device storage and try again.")
         case .databaseDeleteFailed:
             return String(localized: "Unable to delete the selected item. Please try again.")
+        case .medicineNotFound:
+            return String(localized: "This medicine could not be found. It may have been deleted or is no longer shared with you.")
         case .cameraUnavailable:
             return String(localized: "Unable to access the camera. Please check camera permissions in Settings and try again.")
         case .scanImageProcessingFailed:

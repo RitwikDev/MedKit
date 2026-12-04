@@ -19,8 +19,9 @@ struct DosageSectionView: View {
     var body: some View {
         Section(
             content: {
+                // An untouched dosage defaults to "Never" with no date, so only hide "Never" when no one-time date is set.
                 if let dosage = dosage,
-                   dosage.repeatType != .never {
+                   dosage.repeatType != .never || dosage.startDate != nil {
                     Button(action: {
                         router.navigate(to: .medicineDosage(for: dosage, medicineEditorViewModel: medicineEditorViewModel))
                     }) {

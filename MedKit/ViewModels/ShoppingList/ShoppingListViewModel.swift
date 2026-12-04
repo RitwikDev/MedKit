@@ -29,27 +29,30 @@ class ShoppingListViewModel {
     }
     
     func removeFromShoppingList(at offsets: IndexSet) {
-        for index in offsets {
-            var medicine = items[index]
-            medicine.isOnShoppingList = false
-            do {
-                try writeManager.save(medicine)
-            } catch {
-                errorMessage = AppError.shoppingListUpdateFailed.errorDescription
-            }
+        for medicineId in offsets.map({ items[$0].id }) {
+            removeFromShoppingList(medicineId: medicineId)
         }
         fetchShoppingList()
     }
-    
+
     func clearShoppingList() {
-        for var medicine in items {
-            medicine.isOnShoppingList = false
-            do {
-                try writeManager.save(medicine)
-            } catch {
-                errorMessage = AppError.shoppingListUpdateFailed.errorDescription
-            }
+        for medicineId in items.map(\.id) {
+            removeFromShoppingList(medicineId: medicineId)
         }
         fetchShoppingList()
+    }
+
+    /// Re-reads the medicine before saving, because `items` may be stale (e.g. after an iCloud sync)
+    /// and saving it would overwrite newer stock, edits and dose logs.
+    private func removeFromShoppingList(medicineId: UUID) {
+        do {
+            var medicine = try readManager.fetchById(medicineId)
+            medicine.isOnShoppingList = false
+            try writeManager.save(medicine)
+        } catch AppError.medicineNotFound {
+            // Already deleted elsewhere, so there is nothing to remove.
+        } catch {
+            errorMessage = AppError.shoppingListUpdateFailed.errorDescription
+        }
     }
 }

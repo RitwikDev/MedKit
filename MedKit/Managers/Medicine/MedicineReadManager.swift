@@ -34,10 +34,13 @@ class MedicineReadManager: MedicineReadManagerProtocol {
     public func fetchById(_ id: UUID) throws -> Medicine {
         let request: NSFetchRequest<MedicineEntity> = MedicineEntity.fetchRequest()
         request.predicate = NSPredicate(format: "id == %@", id as CVarArg)
-        
-        let results = try context.fetch(request)
-        let entity = results.first ?? MedicineEntity(context: context)
-        
+        request.fetchLimit = 1
+
+        // Throw rather than inserting a placeholder entity, which would be persisted on the next save.
+        guard let entity = try context.fetch(request).first else {
+            throw AppError.medicineNotFound
+        }
+
         return mapToStruct(entity: entity)
     }
     

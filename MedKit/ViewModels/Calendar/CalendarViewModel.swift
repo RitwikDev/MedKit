@@ -66,6 +66,12 @@ class CalendarViewModel {
     
     public func initialiseMedicines() {
         fetchRecordName()
+        reloadMedicines()
+    }
+
+    /// Reloads medicines and regenerates events without re-fetching the CloudKit user identity,
+    /// so it's cheap enough to call on every data change.
+    public func reloadMedicines() {
         do {
             try medicines = calendarMedicineReadManager.getMedicines()
             triggerEventGeneration()

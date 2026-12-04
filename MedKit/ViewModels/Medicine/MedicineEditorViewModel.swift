@@ -5,7 +5,6 @@
 //  Created by Rishik Dev on 30/05/26.
 //
 
-import CloudKit
 import SwiftUI
 
 enum AttachmentError: LocalizedError {
@@ -15,21 +14,15 @@ enum AttachmentError: LocalizedError {
     var errorDescription: String? {
         switch self {
         case .fileTooLarge:
-            return "Please select a file smaller than 5MB to ensure your medicine database syncs reliably to iCloud."
+            return String(localized: "Please select a file smaller than 5MB to ensure your medicine database syncs reliably to iCloud.")
         case .unreadableFile:
-            return "The selected file could not be read. Please try another."
+            return String(localized: "The selected file could not be read. Please try another.")
         }
     }
 }
 
 struct ValidationError: LocalizedError {
     let errorDescription: String?
-}
-
-struct ShareContext: Identifiable {
-    let id = UUID()
-    let share: CKShare
-    let container: CKContainer
 }
 
 /// Powers the medicine creation and editing form.
@@ -41,17 +34,28 @@ class MedicineEditorViewModel {
     /// The temporary draft being edited on screen.
     var medicine: Medicine
     var errorMessage: String?
+
+    /// The medicine as it was when the editor opened, used to tell manual shopping list additions from automatic ones.
+    private let originalMedicine: Medicine
     
     private var maxFileSizeInBytes: Int { 5 * 1024 * 1024 }
 
     private let notificationManager: NotificationManagerProtocol
     private let writeManager: MedicineWriteManagerProtocol
+    private let readManager: MedicineReadManagerProtocol
 
     /// Initialises the editor. Pass an existing medicine to edit, or nil to create a new one.
-    init(medicine: Medicine = .init(), notificationManager: NotificationManagerProtocol = NotificationManager.shared, writeManager: MedicineWriteManagerProtocol = MedicineWriteManager.shared) {
+    init(
+        medicine: Medicine = .init(),
+        notificationManager: NotificationManagerProtocol = NotificationManager.shared,
+        writeManager: MedicineWriteManagerProtocol = MedicineWriteManager.shared,
+        readManager: MedicineReadManagerProtocol = MedicineReadManager.shared
+    ) {
         self.medicine = medicine
+        self.originalMedicine = medicine
         self.notificationManager = notificationManager
         self.writeManager = writeManager
+        self.readManager = readManager
     }
 
     // MARK: - Ingredient Management
@@ -285,23 +289,50 @@ class MedicineEditorViewModel {
         }
         
         do {
+            // Saving replaces the whole record, so keep changes made while the form was open,
+            // e.g. a dose marked as taken from a notification or by someone the medicine is shared with.
+            let latestMedicine = try? readManager.fetchById(medicine.id)
+            if let latestMedicine {
+                // The form never edits dose logs, so the stored ones are always the most recent.
+                medicine.doseLogs = latestMedicine.doseLogs
+
+                // Keep the stored quantity unless the user changed it in the form.
+                if medicine.stock?.quantity == originalMedicine.stock?.quantity,
+                   let latestQuantity = latestMedicine.stock?.quantity {
+                    medicine.stock?.quantity = latestQuantity
+                }
+            }
+
             calculateStockEndDate()
-            
+
             if let expiryDate = medicine.expiryDate {
                 medicine.expiryDate = Calendar.current.startOfDay(for: expiryDate)
             }
-            
+
+            // Populate shopping list if within 7 days, keeping manually added items.
+            // Compare against the latest stored state so automatic additions made meanwhile aren't mistaken for manual ones.
+            let baselineMedicine = latestMedicine ?? originalMedicine
+            let wasDue = ShoppingListPopulationHelper.shouldPopulate(
+                stockEndDate: baselineMedicine.stock?.endDate,
+                expiryDate: baselineMedicine.expiryDate,
+                stockQuantity: baselineMedicine.stock?.quantity
+            )
+            let isDue = ShoppingListPopulationHelper.shouldPopulate(
+                stockEndDate: medicine.stock?.endDate,
+                expiryDate: medicine.expiryDate,
+                stockQuantity: medicine.stock?.quantity
+            )
+            medicine.isOnShoppingList = ShoppingListPopulationHelper.resolveIsOnShoppingList(
+                wasOnList: baselineMedicine.isOnShoppingList,
+                wasDue: wasDue,
+                isDue: isDue
+            )
+
+            try writeManager.save(medicine)
+
+            // Schedule after saving so reminders reflect the final shopping list state and aren't left behind by a failed save.
             clearExistingNotifications(for: medicine)
             try notificationManager.scheduleInitialNotification(for: medicine)
-            
-            // Populate shopping list if within 7 days
-            if ShoppingListPopulationHelper.shouldPopulate(stockEndDate: medicine.stock?.endDate, expiryDate: medicine.expiryDate, stockQuantity: medicine.stock?.quantity) {
-                medicine.isOnShoppingList = true
-            } else {
-                medicine.isOnShoppingList = false
-            }
-            
-            try writeManager.save(medicine)
         } catch {
             if !(error is ValidationError) {
                 errorMessage = AppError.databaseSaveFailed.errorDescription
@@ -318,17 +349,6 @@ class MedicineEditorViewModel {
             medicine.stock?.endDate = endDate
         } else {
             medicine.stock?.endDate = .distantFuture
-        }
-    }
-    
-    func shareMedicine() async -> ShareContext? {
-        do {
-            let data = try await writeManager.fetchOrCreateShare(for: medicine)
-            
-            return ShareContext(share: data.0, container: data.1)
-        } catch {
-            errorMessage = AppError.cloudShareFailed.errorDescription
-            return nil
         }
     }
     

@@ -94,12 +94,16 @@ class MedicineDosageHelper
         let remainder = intervalsPassed % interval
         
         let intervalsToAdd = remainder == 0 ? intervalsPassed : intervalsPassed + (interval - remainder)
-        var potentialNextDate = calendar.date(byAdding: component, value: intervalsToAdd, to: startOfDay)
-        
-        if let potential = potentialNextDate, potential < baseOfDay {
-            potentialNextDate = calendar.date(byAdding: component, value: interval, to: potential)
+        guard let potentialNextDate = calendar.date(byAdding: component, value: intervalsToAdd, to: startOfDay) else {
+            return nil
         }
-        
+
+        // Always offset from the start date rather than from `potentialNextDate`, so a start on the
+        // 29th–31st isn't permanently clamped after passing through a shorter month.
+        if potentialNextDate < baseOfDay {
+            return calendar.date(byAdding: component, value: intervalsToAdd + interval, to: startOfDay)
+        }
+
         return potentialNextDate
     }
     
@@ -108,6 +112,11 @@ class MedicineDosageHelper
         for dosage: DosageModel,
         of medicine: Medicine
     ) -> Text {
+        // A one-time dose has no quantity or repeat pattern worth showing, so describe it by its date.
+        if dosage.repeatType == .never, let startDate = dosage.startDate {
+            return Text("Once on \(startDate.formatted(date: .abbreviated, time: .omitted))")
+        }
+
         guard let quantity = dosage.dosageQuantity, quantity > 0 else {
             return Text(dosage.repeatType.localizedName)
         }

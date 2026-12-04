@@ -12,7 +12,10 @@ import SwiftUI
 class MedicineViewModel {
     var medicines: [MedicineListItemModel] = []
     var errorMessage: String? = nil
-    
+
+    /// The most recently requested sort order, reused by refreshes that don't specify one (e.g. iCloud syncs).
+    private var sortOption: MedicineListSortOptionsEnum = .nameAscending
+
     // Injectable dependencies
     private let listItemManager: MedicineListItemManagerProtocol
     private let readManager: MedicineReadManagerProtocol
@@ -37,11 +40,16 @@ class MedicineViewModel {
     }
     
     /// Asks the Manager to fetch the latest data from the database.
+    /// - Parameter sortOn: The sort order to use. When nil, the last requested order is kept.
     func fetchAllMedicines(
-        sortOn: MedicineListSortOptionsEnum = .nameAscending
+        sortOn: MedicineListSortOptionsEnum? = nil
     ) {
+        if let sortOn {
+            sortOption = sortOn
+        }
+
         do {
-            self.medicines = try listItemManager.fetchMedicineList(sortOn: sortOn)
+            self.medicines = try listItemManager.fetchMedicineList(sortOn: sortOption)
         } catch {
             errorMessage = AppError.databaseFetchFailed.errorDescription
         }
@@ -68,6 +76,9 @@ class MedicineViewModel {
     func getById(_ id: UUID) -> Medicine? {
         do {
             return try readManager.fetchById(id)
+        } catch AppError.medicineNotFound {
+            errorMessage = AppError.medicineNotFound.errorDescription
+            return nil
         } catch {
             errorMessage = AppError.databaseFetchFailed.errorDescription
             return nil
@@ -97,6 +108,8 @@ class MedicineViewModel {
     func deleteAllMedicines() {
         do {
             try MedicineWriteManager.shared.deleteAllMedicines()
+            // Every pending notification belongs to a medicine, so none of them are valid any more.
+            NotificationManager.shared.removeAllPendingNotificationRequests()
             fetchAllMedicines()
         } catch {
             errorMessage = AppError.databaseDeleteFailed.errorDescription

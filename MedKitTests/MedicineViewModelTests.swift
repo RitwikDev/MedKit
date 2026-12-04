@@ -7,8 +7,10 @@ struct MVMMocks {
         var mockedList: [MedicineListItemModel] = []
         var updateStockQuantityCalled = false
         var shouldThrow = false
-        
+        var lastSortOn: MedicineListSortOptionsEnum?
+
         func fetchMedicineList(sortOn: MedicineListSortOptionsEnum) throws -> [MedicineListItemModel] {
+            lastSortOn = sortOn
             if shouldThrow {
                 throw NSError(domain: "TestError", code: 1)
             }
@@ -24,15 +26,16 @@ struct MVMMocks {
         var fetchShoppingListMock: [Medicine] = []
         var fetchByIdMock: Medicine? = nil
         var fetchByIdCalled = false
-        
+        var fetchByIdError: Error = AppError.medicineNotFound
+
         func fetchShoppingList() throws -> [Medicine] {
             return fetchShoppingListMock
         }
-        
+
         func fetchById(_ id: UUID) throws -> Medicine {
             fetchByIdCalled = true
             if let mock = fetchByIdMock { return mock }
-            throw NSError(domain: "MockError", code: 404)
+            throw fetchByIdError
         }
     }
 }
@@ -70,6 +73,20 @@ struct MedicineViewModelTests {
     }
     
     @Test
+    func fetchAllMedicines_withoutSortKeepsLastSortOrder() {
+        let mockListManager = MVMMocks.MockMedicineListItemManager()
+        let viewModel = MedicineViewModel(
+            listItemManager: mockListManager,
+            readManager: MVMMocks.MockMedicineReadManager()
+        )
+
+        viewModel.fetchAllMedicines(sortOn: .expiryAscending)
+        viewModel.fetchAllMedicines()
+
+        #expect(mockListManager.lastSortOn == .expiryAscending)
+    }
+
+    @Test
     func getById_success() {
         let mockListManager = MVMMocks.MockMedicineListItemManager()
         let mockReadManager = MVMMocks.MockMedicineReadManager()
@@ -101,7 +118,38 @@ struct MedicineViewModelTests {
         #expect(result?.name == "Aspirin")
         #expect(mockReadManager.fetchByIdCalled == true)
     }
-    
+
+    @Test
+    func getById_notFoundSetsNotFoundMessage() {
+        let mockListManager = MVMMocks.MockMedicineListItemManager()
+        let mockReadManager = MVMMocks.MockMedicineReadManager()
+
+        let viewModel = MedicineViewModel(
+            listItemManager: mockListManager,
+            readManager: mockReadManager
+        )
+
+        let result = viewModel.getById(UUID())
+        #expect(result == nil)
+        #expect(viewModel.errorMessage == AppError.medicineNotFound.errorDescription)
+    }
+
+    @Test
+    func getById_otherErrorSetsFetchFailedMessage() {
+        let mockListManager = MVMMocks.MockMedicineListItemManager()
+        let mockReadManager = MVMMocks.MockMedicineReadManager()
+        mockReadManager.fetchByIdError = NSError(domain: "MockError", code: 1)
+
+        let viewModel = MedicineViewModel(
+            listItemManager: mockListManager,
+            readManager: mockReadManager
+        )
+
+        let result = viewModel.getById(UUID())
+        #expect(result == nil)
+        #expect(viewModel.errorMessage == AppError.databaseFetchFailed.errorDescription)
+    }
+
     @Test
     func updateStockQuantity() {
         let mockListManager = MVMMocks.MockMedicineListItemManager()

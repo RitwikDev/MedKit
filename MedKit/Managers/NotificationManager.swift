@@ -28,7 +28,12 @@ class NotificationManager: NSObject, UNUserNotificationCenterDelegate, Notificat
     
     private let inventoryCategoryIdentifier = "INVENTORY_REMINDER"
 
-    
+    /// Repeat types that can't be expressed as repeating calendar triggers and are scheduled one dose at a time.
+    private let irregularRepeatTypes: [RepeatType] = [.custom, .fortnightly, .quarterly, .biannually, .alternateDays]
+
+    /// Number of upcoming dose days scheduled as one-off notifications when repeating triggers can't be used.
+    private let oneOffDoseDayLimit = 7
+
     private override init() {
         super.init()
         UNUserNotificationCenter.current().delegate = self
@@ -91,114 +96,187 @@ class NotificationManager: NSObject, UNUserNotificationCenterDelegate, Notificat
     func scheduleInitialNotification(for medicine: Medicine) throws {
         Task {
             do {
-                let centre = UNUserNotificationCenter.current()
-                
                 await removePendingNotificationRequests(for: medicine.id)
                 await scheduleInventoryNotifications(for: medicine)
-                
-                // Prepare new notification content
-                let content = UNMutableNotificationContent()
-                content.title = String(localized: "Time to take \(medicine.name)")
-                
-                var bodyText = String(localized: "Please Take Your Medication.")
-                
-                if let dosage = medicine.dosage?.dosageQuantity {
-                    let unit = medicine.stock?.unit ?? ""
-                    let formattedDosage = dosage.formatted(.number)
-                    bodyText = String(localized: "Take \(formattedDosage) \(unit).")
-                }
-                
-                content.body = bodyText
-                content.sound = .default
-                content.categoryIdentifier = categoryIdentifier
-                content.userInfo = ["medicineId": medicine.id.uuidString, "medicineName": medicine.name]
-                
+
                 guard let dosage = medicine.dosage,
-                      let nextDosageDate = MedicineDosageHelper.getNextDosageDate(for: dosage)
+                      MedicineDosageHelper.getNextDosageDate(for: dosage) != nil
                         else { return }
-                
-                let baseId = medicine.id.uuidString
-                
+
                 // Irregular Schedules
-                let irregularTypes: [RepeatType] = [.custom, .fortnightly, .quarterly, .biannually, .alternateDays]
-                if irregularTypes.contains(dosage.repeatType) {
-                    var components = Calendar.current.dateComponents([.year, .month, .day], from: nextDosageDate)
-                    
-                    for reminderTime in dosage.reminderTimes {
-                        let notificationIdentifier = "\(baseId)-\(reminderTime.id)-irregular"
-                        
-                        let timeComponents = Calendar.current.dateComponents([.hour, .minute], from: reminderTime.time)
-                        components.hour = timeComponents.hour
-                        components.minute = timeComponents.minute
-                        
-                        if let initialFireDate = Calendar.current.date(from: components) {
-                            scheduleSingleNotification(
-                                content: content,
-                                date: initialFireDate,
-                                notificationIdentifier: notificationIdentifier
-                            )
-                        }
-                    }
+                if irregularRepeatTypes.contains(dosage.repeatType) {
+                    await scheduleNextIrregularNotificationIfNeeded(for: medicine)
                     return
                 }
-                
-                // Regular Schedules (Native iOS Repeats)
-                for reminder in dosage.reminderTimes {
-                    let timeComponents = Calendar.current.dateComponents([.hour, .minute], from: reminder.time)
-                    
-                    var triggerComponents = DateComponents()
-                    triggerComponents.hour = timeComponents.hour
-                    triggerComponents.minute = timeComponents.minute
-                    
-                    switch dosage.repeatType {
-                    case .selectDays:
-                        for day in dosage.selectedDays {
-                            triggerComponents.weekday = day.weekdayNumber
-                            
-                            let notificationIdentifier = "\(baseId)-\(reminder.id)-day-\(day.weekdayNumber)"
-                            
-                            let trigger = UNCalendarNotificationTrigger(dateMatching: triggerComponents, repeats: true)
-                            let request = UNNotificationRequest(identifier: notificationIdentifier, content: content, trigger: trigger)
-                            try await centre.add(request)
-                        }
-                    case .monthly:
-                        triggerComponents.day = Calendar.current.component(.day, from: nextDosageDate)
-                        let notificationIdentifier = "\(baseId)-\(reminder.id)-monthly"
-                        
-                        let trigger = UNCalendarNotificationTrigger(dateMatching: triggerComponents, repeats: true)
-                        let request = UNNotificationRequest(identifier: notificationIdentifier, content: content, trigger: trigger)
-                        try await centre.add(request)
-                    case .annually:
-                        triggerComponents.month = Calendar.current.component(.month, from: nextDosageDate)
-                        triggerComponents.day = Calendar.current.component(.day, from: nextDosageDate)
-                        let notificationIdentifier = "\(baseId)-\(reminder.id)-annually"
-                        
-                        let trigger = UNCalendarNotificationTrigger(dateMatching: triggerComponents, repeats: true)
-                        let request = UNNotificationRequest(identifier: notificationIdentifier, content: content, trigger: trigger)
-                        try await centre.add(request)
-                    case .never:
-                        triggerComponents.year = Calendar.current.component(.year, from: nextDosageDate)
-                        triggerComponents.month = Calendar.current.component(.month, from: nextDosageDate)
-                        triggerComponents.day = Calendar.current.component(.day, from: nextDosageDate)
-                        let notificationIdentifier = "\(baseId)-\(reminder.id)-never"
-                        
-                        let trigger = UNCalendarNotificationTrigger(dateMatching: triggerComponents, repeats: false)
-                        let request = UNNotificationRequest(identifier: notificationIdentifier, content: content, trigger: trigger)
-                        try await centre.add(request)
-                    case .daily:
-                        let notificationIdentifier = "\(baseId)-\(reminder.id)-daily"
-                        
-                        let trigger = UNCalendarNotificationTrigger(dateMatching: triggerComponents, repeats: true)
-                        let request = UNNotificationRequest(identifier: notificationIdentifier, content: content, trigger: trigger)
-                        try await centre.add(request)
-                    default:
-                        break
-                    }
-                }
+
+                // Regular Schedules
+                try await scheduleRegularDoseNotifications(for: medicine, dosage: dosage, content: makeDoseContent(for: medicine))
             } catch {
                 self.logger.error("Failed scheduling initial notification: \(error.localizedDescription, privacy: .public)")
             }
         }
+    }
+
+    // MARK: - Regular Schedules
+
+    /// Schedules notifications for regular (non-irregular) dosage schedules.
+    ///
+    /// Repeating calendar triggers can't start on a future date or stop on an end date, so they're only used
+    /// when the schedule has already started and isn't about to end. Otherwise the next few dose days are
+    /// scheduled as one-off notifications, which `refreshRegularDoseNotifications(for:)` tops up later.
+    private func scheduleRegularDoseNotifications(
+        for medicine: Medicine,
+        dosage: DosageModel,
+        content: UNMutableNotificationContent
+    ) async throws {
+        let centre = UNUserNotificationCenter.current()
+        let calendar = Calendar.current
+        let baseId = medicine.id.uuidString
+
+        guard canUseRepeatingTriggers(for: dosage), let startDate = dosage.startDate else {
+            let now = Date()
+            for doseDay in upcomingDoseDays(for: dosage, limit: oneOffDoseDayLimit) {
+                var components = calendar.dateComponents([.year, .month, .day], from: doseDay)
+                for reminder in dosage.reminderTimes {
+                    let timeComponents = calendar.dateComponents([.hour, .minute], from: reminder.time)
+                    components.hour = timeComponents.hour
+                    components.minute = timeComponents.minute
+
+                    guard let fireDate = calendar.date(from: components), fireDate > now else { continue }
+                    let notificationIdentifier = "\(baseId)-\(reminder.id)-once-\(Int(fireDate.timeIntervalSince1970))"
+                    scheduleSingleNotification(content: content, date: fireDate, notificationIdentifier: notificationIdentifier)
+                }
+            }
+            return
+        }
+
+        for reminder in dosage.reminderTimes {
+            let timeComponents = calendar.dateComponents([.hour, .minute], from: reminder.time)
+
+            var triggerComponents = DateComponents()
+            triggerComponents.hour = timeComponents.hour
+            triggerComponents.minute = timeComponents.minute
+
+            switch dosage.repeatType {
+            case .selectDays:
+                for day in dosage.selectedDays {
+                    triggerComponents.weekday = day.weekdayNumber
+
+                    let notificationIdentifier = "\(baseId)-\(reminder.id)-day-\(day.weekdayNumber)"
+
+                    let trigger = UNCalendarNotificationTrigger(dateMatching: triggerComponents, repeats: true)
+                    let request = UNNotificationRequest(identifier: notificationIdentifier, content: content, trigger: trigger)
+                    try await centre.add(request)
+                }
+            case .monthly:
+                triggerComponents.day = calendar.component(.day, from: startDate)
+                let notificationIdentifier = "\(baseId)-\(reminder.id)-monthly"
+
+                let trigger = UNCalendarNotificationTrigger(dateMatching: triggerComponents, repeats: true)
+                let request = UNNotificationRequest(identifier: notificationIdentifier, content: content, trigger: trigger)
+                try await centre.add(request)
+            case .annually:
+                triggerComponents.month = calendar.component(.month, from: startDate)
+                triggerComponents.day = calendar.component(.day, from: startDate)
+                let notificationIdentifier = "\(baseId)-\(reminder.id)-annually"
+
+                let trigger = UNCalendarNotificationTrigger(dateMatching: triggerComponents, repeats: true)
+                let request = UNNotificationRequest(identifier: notificationIdentifier, content: content, trigger: trigger)
+                try await centre.add(request)
+            case .daily:
+                let notificationIdentifier = "\(baseId)-\(reminder.id)-daily"
+
+                let trigger = UNCalendarNotificationTrigger(dateMatching: triggerComponents, repeats: true)
+                let request = UNNotificationRequest(identifier: notificationIdentifier, content: content, trigger: trigger)
+                try await centre.add(request)
+            default:
+                break
+            }
+        }
+    }
+
+    /// Whether a regular schedule can be represented by repeating calendar triggers without
+    /// firing before the start date or after the end date.
+    private func canUseRepeatingTriggers(for dosage: DosageModel) -> Bool {
+        let calendar = Calendar.current
+        guard dosage.repeatType != .never, let startDate = dosage.startDate else { return false }
+
+        // Repeating triggers fire straight away, so they can't wait for a future start date.
+        guard calendar.startOfDay(for: startDate) <= calendar.startOfDay(for: Date()) else { return false }
+
+        // Repeating triggers on the 29th–31st skip months (or non-leap years) without that day.
+        if [.monthly, .annually].contains(dosage.repeatType),
+           calendar.component(.day, from: startDate) > 28 {
+            return false
+        }
+
+        // Repeating triggers can't stop by themselves, so switch to one-off notifications
+        // once the remaining doses fit within the one-off window.
+        if dosage.endDate != nil,
+           upcomingDoseDays(for: dosage, limit: oneOffDoseDayLimit + 1).count <= oneOffDoseDayLimit {
+            return false
+        }
+
+        return true
+    }
+
+    /// Returns up to `limit` upcoming dose days (start of day), starting today and respecting the start and end dates.
+    private func upcomingDoseDays(for dosage: DosageModel, limit: Int) -> [Date] {
+        let calendar = Calendar.current
+        var doseDays: [Date] = []
+        var searchFrom = Date()
+
+        while doseDays.count < limit,
+              let doseDay = MedicineDosageHelper.getNextDosageDate(for: dosage, startingFrom: searchFrom) {
+            doseDays.append(doseDay)
+            guard let nextDay = calendar.date(byAdding: .day, value: 1, to: doseDay) else { break }
+            searchFrom = nextDay
+        }
+
+        return doseDays
+    }
+
+    /// Identifies pending dose notifications created by `scheduleRegularDoseNotifications`.
+    private func isRegularDoseIdentifier(_ identifier: String) -> Bool {
+        identifier.contains("-once-")
+            || identifier.contains("-day-")
+            || ["-daily", "-monthly", "-annually", "-never"].contains { identifier.hasSuffix($0) }
+    }
+
+    /// Rebuilds a medicine's regular dose notifications so that one-off windows are topped up,
+    /// future start dates switch to repeating triggers once reached, and nothing fires past the end date.
+    private func refreshRegularDoseNotifications(for medicine: Medicine) async {
+        guard let dosage = medicine.dosage, !irregularRepeatTypes.contains(dosage.repeatType) else { return }
+
+        let baseId = medicine.id.uuidString
+        let staleIdentifiers = await getPendingNotificationRequests()
+            .filter { ($0.content.userInfo["medicineId"] as? String) == baseId && isRegularDoseIdentifier($0.identifier) }
+            .map { $0.identifier }
+        removePendingNotificationRequests(withIdentifiers: staleIdentifiers)
+
+        do {
+            try await scheduleRegularDoseNotifications(for: medicine, dosage: dosage, content: makeDoseContent(for: medicine))
+        } catch {
+            logger.error("Failed refreshing dose notifications: \(error.localizedDescription, privacy: .public)")
+        }
+    }
+
+    private func makeDoseContent(for medicine: Medicine) -> UNMutableNotificationContent {
+        let content = UNMutableNotificationContent()
+        content.title = String(localized: "Time to take \(medicine.name)")
+
+        var bodyText = String(localized: "Please Take Your Medication")
+        if let dosage = medicine.dosage?.dosageQuantity {
+            let unit = medicine.stock?.unit ?? ""
+            let formattedDosage = dosage.formatted(.number)
+            bodyText = String(localized: "Take \(formattedDosage) \(unit)")
+        }
+
+        content.body = bodyText
+        content.sound = .default
+        content.categoryIdentifier = categoryIdentifier
+        content.userInfo = ["medicineId": medicine.id.uuidString, "medicineName": medicine.name]
+        return content
     }
     
     private func scheduleInventoryNotifications(for medicine: Medicine) async {
@@ -234,7 +312,7 @@ class NotificationManager: NSObject, UNUserNotificationCenterDelegate, Notificat
                let triggerDate = injectTime(targetDate), triggerDate > now {
                 let content = UNMutableNotificationContent()
                 content.title = String(localized: "\(medicine.name) is running low")
-                content.body = String(localized: "You will run out of \(medicine.name) in about a week.")
+                content.body = String(localized: "You will run out of \(medicine.name) in about a week")
                 content.sound = .default
                 content.categoryIdentifier = inventoryCategoryIdentifier
                 content.userInfo = ["medicineId": baseId, "medicineName": medicine.name]
@@ -249,7 +327,7 @@ class NotificationManager: NSObject, UNUserNotificationCenterDelegate, Notificat
                let triggerDate = injectTime(targetDate), triggerDate > now {
                 let content = UNMutableNotificationContent()
                 content.title = String(localized: "\(medicine.name) is expiring soon")
-                content.body = String(localized: "\(medicine.name) expires in one week.")
+                content.body = String(localized: "\(medicine.name) expires in one week")
                 content.sound = .default
                 content.categoryIdentifier = inventoryCategoryIdentifier
                 content.userInfo = ["medicineId": baseId, "medicineName": medicine.name]
@@ -284,11 +362,11 @@ class NotificationManager: NSObject, UNUserNotificationCenterDelegate, Notificat
                 )
             case actionTaken:
                 await processMedicineTaken(for: medicineId, deliveredDate: response.notification.date)
-                await scheduleNextIrregularNotificationIfNeeded(for: medicineId, advanceFromTomorrow: false)
+                await refreshDoseNotifications(for: medicineId)
             case actionRemind:
                 remindAgainIn15Minutes(originalContent: response.notification.request.content)
             case actionSkip, UNNotificationDismissActionIdentifier:
-                await scheduleNextIrregularNotificationIfNeeded(for: medicineId, advanceFromTomorrow: true)
+                await refreshDoseNotifications(for: medicineId)
             default:
                 break
             }
@@ -297,8 +375,15 @@ class NotificationManager: NSObject, UNUserNotificationCenterDelegate, Notificat
         }
     }
     
+    /// Schedules the next dose notifications for a medicine after the user responds to one.
+    private func refreshDoseNotifications(for medicineId: UUID) async {
+        guard let medicine = try? MedicineReadManager.shared.fetchById(medicineId) else { return }
+        await scheduleNextIrregularNotificationIfNeeded(for: medicine)
+        await refreshRegularDoseNotifications(for: medicine)
+    }
+
     // MARK: - Get Pending Notifications
-    
+
     func getPendingNotificationRequests() async -> [UNNotificationRequest] {
         await UNUserNotificationCenter.current().pendingNotificationRequests()
     }
@@ -331,31 +416,11 @@ class NotificationManager: NSObject, UNUserNotificationCenterDelegate, Notificat
             let localID = await GlobalDataManager.shared.fetchCurrentRecordName() ?? "You"
             var medicine = try MedicineReadManager.shared.fetchById(medicineId)
             
-            guard let stock = medicine.stock,
-                  let dosage = medicine.dosage
-                    else { return }
-            
-            let newQuantity = MedicineStockQuantityUpdater.update(
-                isIncrement: false,
-                quantity: stock.quantity,
-                dosage: dosage
-            )
-            
-            medicine.stock?.quantity = newQuantity
-            
-            let stockEndDate = MedicineStockEndDateCalculator.calculate(stock: medicine.stock, dosage: dosage)
-            medicine.stock?.endDate = stockEndDate ?? .distantFuture
-            
-            let wasOnShoppingList = medicine.isOnShoppingList
-            if ShoppingListPopulationHelper.shouldPopulate(stockEndDate: stockEndDate, expiryDate: medicine.expiryDate, stockQuantity: medicine.stock?.quantity) {
-                medicine.isOnShoppingList = true
-                if !wasOnShoppingList {
-                    await self.scheduleImmediateShoppingListNotification(for: medicine)
-                }
-            }
-            
+            guard let dosage = medicine.dosage else { return }
+
             // Add a DoseLog so the calendar agenda reflects this
             var nextLogs = medicine.doseLogs
+            var wasAlreadyTaken = false
             let calendar = Calendar.current
             var eventComponents = calendar.dateComponents([.year, .month, .day], from: deliveredDate)
             
@@ -380,6 +445,7 @@ class NotificationManager: NSObject, UNUserNotificationCenterDelegate, Notificat
                 
                 if let finalDate = calendar.date(from: eventComponents) {
                     if let idx = nextLogs.firstIndex(where: { calendar.isDate($0.date, equalTo: finalDate, toGranularity: .minute) }) {
+                        wasAlreadyTaken = nextLogs[idx].isTaken
                         nextLogs[idx].isTaken = true
                         nextLogs[idx].takenByUserName = localID
                     } else {
@@ -388,7 +454,29 @@ class NotificationManager: NSObject, UNUserNotificationCenterDelegate, Notificat
                 }
             }
             medicine.doseLogs = nextLogs
-            
+
+            // Only deduct stock once per dose, e.g. when both the reminder and its snooze are marked as taken.
+            if let stock = medicine.stock, !wasAlreadyTaken {
+                let newQuantity = MedicineStockQuantityUpdater.update(
+                    isIncrement: false,
+                    quantity: stock.quantity,
+                    dosage: dosage
+                )
+
+                medicine.stock?.quantity = newQuantity
+
+                let stockEndDate = MedicineStockEndDateCalculator.calculate(stock: medicine.stock, dosage: dosage)
+                medicine.stock?.endDate = stockEndDate ?? .distantFuture
+
+                let wasOnShoppingList = medicine.isOnShoppingList
+                if ShoppingListPopulationHelper.shouldPopulate(stockEndDate: stockEndDate, expiryDate: medicine.expiryDate, stockQuantity: medicine.stock?.quantity) {
+                    medicine.isOnShoppingList = true
+                    if !wasOnShoppingList {
+                        await self.scheduleImmediateShoppingListNotification(for: medicine)
+                    }
+                }
+            }
+
             try MedicineWriteManager.shared.save(medicine)
             NotificationCenter.default.post(name: Self.dataDidChangeNotification, object: nil)
             
@@ -399,94 +487,76 @@ class NotificationManager: NSObject, UNUserNotificationCenterDelegate, Notificat
         }
     }
     
-    func scheduleNextIrregularNotificationIfNeeded(for medicineId: UUID, advanceFromTomorrow: Bool = false) async {
+    func scheduleNextIrregularNotificationIfNeeded(for medicineId: UUID) async {
         guard let medicine = try? MedicineReadManager.shared.fetchById(medicineId),
               medicine.dosage != nil else { return }
-        await scheduleNextIrregularNotificationIfNeeded(for: medicine, advanceFromTomorrow: advanceFromTomorrow)
+        await scheduleNextIrregularNotificationIfNeeded(for: medicine)
     }
     
-    func scheduleNextIrregularNotificationIfNeeded(for medicine: Medicine, advanceFromTomorrow: Bool = false) async {
+    /// Schedules the next occurrence of each reminder for an irregular schedule.
+    ///
+    /// Each reminder is scheduled independently, so responding to one reminder never
+    /// replaces another reminder that is still due later the same day.
+    func scheduleNextIrregularNotificationIfNeeded(for medicine: Medicine) async {
         guard let dosage = medicine.dosage else { return }
-        let irregularTypes: [RepeatType] = [.custom, .fortnightly, .quarterly, .biannually, .alternateDays]
-        guard irregularTypes.contains(dosage.repeatType) else { return }
-        
-        let calendar = Calendar.current
+        guard irregularRepeatTypes.contains(dosage.repeatType) else { return }
+
         let now = Date()
-        
-        var searchStart: Date
-        if advanceFromTomorrow {
-            guard let tomorrow = calendar.date(byAdding: .day, value: 1, to: calendar.startOfDay(for: now)) else { return }
-            searchStart = tomorrow
-        } else {
-            let hasRemainingRemindersToday: Bool = {
-                guard let nextToday = MedicineDosageHelper.getNextDosageDate(for: dosage, startingFrom: now),
-                      calendar.isDate(nextToday, inSameDayAs: now) else { return false }
-                return dosage.reminderTimes.contains { reminder in
-                    let timeComps = calendar.dateComponents([.hour, .minute], from: reminder.time)
-                    var comps = calendar.dateComponents([.year, .month, .day], from: nextToday)
-                    comps.hour = timeComps.hour
-                    comps.minute = timeComps.minute
-                    if let fireDate = calendar.date(from: comps), fireDate > now {
-                        return true
-                    }
-                    return false
-                }
-            }()
-            
-            if hasRemainingRemindersToday {
-                searchStart = now
-            } else {
-                guard let tomorrow = calendar.date(byAdding: .day, value: 1, to: calendar.startOfDay(for: now)) else { return }
-                searchStart = tomorrow
-            }
-        }
-        
-        guard let nextDosageDate = MedicineDosageHelper.getNextDosageDate(for: dosage, startingFrom: searchStart) else {
-            return
-        }
-        
         let baseId = medicine.id.uuidString
-        var nextComponents = calendar.dateComponents([.year, .month, .day], from: nextDosageDate)
-        
+        let content = makeDoseContent(for: medicine)
+
         for reminderTime in dosage.reminderTimes {
-            let timeComponents = calendar.dateComponents([.hour, .minute], from: reminderTime.time)
-            nextComponents.hour = timeComponents.hour
-            nextComponents.minute = timeComponents.minute
-            
-            guard let finalDate = calendar.date(from: nextComponents), finalDate > now else { continue }
-            
-            let content = UNMutableNotificationContent()
-            content.title = String(localized: "Time to take \(medicine.name)")
-            content.sound = .default
-            content.categoryIdentifier = categoryIdentifier
-            content.userInfo = ["medicineId": baseId, "medicineName": medicine.name]
-            
+            guard let fireDate = nextFireDate(for: reminderTime, dosage: dosage, after: now) else { continue }
+
             let notificationIdentifier = "\(baseId)-\(reminderTime.id)-irregular"
-            scheduleSingleNotification(content: content, date: finalDate, notificationIdentifier: notificationIdentifier)
+            scheduleSingleNotification(content: content, date: fireDate, notificationIdentifier: notificationIdentifier)
         }
+    }
+
+    /// The next time a reminder should fire: today if today is a dose day and the time hasn't passed, otherwise the following dose day.
+    private func nextFireDate(for reminder: ReminderTime, dosage: DosageModel, after now: Date) -> Date? {
+        let calendar = Calendar.current
+        let timeComponents = calendar.dateComponents([.hour, .minute], from: reminder.time)
+        var searchFrom = now
+
+        // The first dose day found is today at the earliest, so the second is always after now.
+        for _ in 0..<2 {
+            guard let doseDay = MedicineDosageHelper.getNextDosageDate(for: dosage, startingFrom: searchFrom) else { return nil }
+
+            var components = calendar.dateComponents([.year, .month, .day], from: doseDay)
+            components.hour = timeComponents.hour
+            components.minute = timeComponents.minute
+
+            if let fireDate = calendar.date(from: components), fireDate > now {
+                return fireDate
+            }
+
+            guard let nextDay = calendar.date(byAdding: .day, value: 1, to: doseDay) else { return nil }
+            searchFrom = nextDay
+        }
+
+        return nil
     }
     
     func reschedulePendingIrregularNotificationsIfNeeded() async {
-        let pendingRequests = await getPendingNotificationRequests()
-        
         guard let medicines = try? MedicineReadManager.shared.fetchAll() else { return }
-        let irregularTypes: [RepeatType] = [.custom, .fortnightly, .quarterly, .biannually, .alternateDays]
-        
-        let irregularMedicines = medicines.filter { medicine in
-            guard let dosage = medicine.dosage else { return false }
-            return irregularTypes.contains(dosage.repeatType)
-        }
-        
-        for medicine in irregularMedicines {
-            let baseId = medicine.id.uuidString
-            let hasPending = pendingRequests.contains { request in
-                (request.content.userInfo["medicineId"] as? String) == baseId &&
-                request.identifier.contains("-irregular")
+
+        // Remove notifications for medicines that no longer exist, e.g. deleted on another device or unshared.
+        let existingIds = Set(medicines.map { $0.id.uuidString })
+        let orphanedIdentifiers = await getPendingNotificationRequests()
+            .filter { request in
+                guard let medicineId = request.content.userInfo["medicineId"] as? String else { return false }
+                return !existingIds.contains(medicineId)
             }
-            
-            if !hasPending {
-                await scheduleNextIrregularNotificationIfNeeded(for: medicine, advanceFromTomorrow: false)
-            }
+            .map { $0.identifier }
+        removePendingNotificationRequests(withIdentifiers: orphanedIdentifiers)
+
+        // Schedules are rebuilt every time: regular one-off windows stay topped up and nothing remains
+        // scheduled past a medicine's end date, and every irregular reminder gets its next occurrence
+        // (each one has a fixed identifier, so rescheduling replaces rather than duplicates).
+        for medicine in medicines {
+            await refreshRegularDoseNotifications(for: medicine)
+            await scheduleNextIrregularNotificationIfNeeded(for: medicine)
         }
     }
     
@@ -519,7 +589,7 @@ class NotificationManager: NSObject, UNUserNotificationCenterDelegate, Notificat
     private func scheduleImmediateShoppingListNotification(for medicine: Medicine) async {
         let content = UNMutableNotificationContent()
         content.title = String(localized: "Stock is running low")
-        content.body = String(localized: "Added \(medicine.name) to your shopping list.")
+        content.body = String(localized: "Added \(medicine.name) to your shopping list")
         content.sound = .default
         
         content.userInfo = ["medicineId": medicine.id.uuidString, "medicineName": medicine.name]

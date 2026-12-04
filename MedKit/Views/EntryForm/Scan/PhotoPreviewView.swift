@@ -16,7 +16,9 @@ struct PhotoPreviewView: View {
     let cameraService: CameraService
     let photo: UIImage
     let dismissButtonAction: () -> Void
-    
+    /// Clears the photo after a successful scan without restarting the camera, since the form is about to be shown.
+    var scanCompletedAction: (() -> Void)? = nil
+
     @Environment(NavigationRouter.self) private var router
     @State private var geminiManager: GeminiManager = .init()
     @State private var shouldDisableView: Bool = false
@@ -41,7 +43,9 @@ struct PhotoPreviewView: View {
                 if let cMedicineModel = geminiManager.medicine {
                     let medicine = Medicine(fromCodable: cMedicineModel)
                     geminiManager.analysisStatus = .reset
-                    dismissButtonAction()
+                    // Restarting the camera here would race with it being stopped as the form appears;
+                    // the camera screen restarts it itself when the user navigates back.
+                    (scanCompletedAction ?? dismissButtonAction)()
                     router.navigate(to: .medicineForm(for: medicine))
                 }
             case .failure:

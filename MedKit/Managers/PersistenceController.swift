@@ -24,7 +24,13 @@ public final class PersistenceController {
     
     /// The private persistent store where the user's private data is stored.
     public private(set) var privatePersistentStore: NSPersistentStore?
-    
+
+    /// Observes CloudKit events to run the one-off orphaned document cleanup after a completed import.
+    private var cloudKitEventObserver: NSObjectProtocol?
+
+    /// Set once orphaned documents (left behind before `documents` cascaded on delete) have been removed on this device.
+    private static let didRemoveOrphanedDocumentsKey = "didRemoveOrphanedDocuments"
+
     /// Helper property to safely retrieve the shared persistent store.
     public var sharedStore: NSPersistentStore? {
         if let store = sharedPersistentStore {
@@ -92,11 +98,100 @@ public final class PersistenceController {
             let coordinator = container.persistentStoreCoordinator
             self.privatePersistentStore = coordinator.persistentStore(for: privateStoreURL)
             self.sharedPersistentStore = coordinator.persistentStore(for: sharedStoreURL)
+
+            observeImportsForOrphanedDocumentCleanup()
         }
-        
+
         // Ensure the context automatically merges changes synced remotely from iCloud
         container.viewContext.automaticallyMergesChangesFromParent = true
         container.viewContext.mergePolicy = NSMergeByPropertyObjectTrumpMergePolicy
+
+        removeMedicinesWithoutID()
+    }
+
+    // MARK: - Blank Medicine Cleanup
+
+    /// Deletes medicines that have no `id`.
+    ///
+    /// An earlier `fetchById` inserted an empty medicine whenever a lookup found nothing, and the next save
+    /// persisted (and synced) it. With no `id` these can't be opened or deleted from the UI, since the list
+    /// gives them a new random ID on every fetch. `save()` always sets an `id`, so any medicine without one
+    /// is such a leftover. Runs on every launch so blanks synced from devices on older builds are removed too.
+    /// Only the private store is cleaned; records in the shared store belong to other users.
+    func removeMedicinesWithoutID() {
+        let context = container.viewContext
+        context.performAndWait {
+            let request: NSFetchRequest<MedicineEntity> = MedicineEntity.fetchRequest()
+            request.predicate = NSPredicate(format: "id == nil")
+            if let privateStore = privatePersistentStore {
+                request.affectedStores = [privateStore]
+            }
+
+            do {
+                let blanks = try context.fetch(request)
+                guard !blanks.isEmpty else { return }
+                blanks.forEach(context.delete)
+                try context.save()
+            } catch {
+                // Leave them for the next launch rather than risk committing a partial change later.
+                context.rollback()
+            }
+        }
+    }
+
+    // MARK: - Orphaned Document Cleanup
+
+    /// Waits for a successful private-store import before cleaning up, because while an import is
+    /// in progress a document can arrive before its relationship and look orphaned when it isn't.
+    private func observeImportsForOrphanedDocumentCleanup() {
+        guard !UserDefaults.standard.bool(forKey: Self.didRemoveOrphanedDocumentsKey) else { return }
+
+        cloudKitEventObserver = NotificationCenter.default.addObserver(
+            forName: NSPersistentCloudKitContainer.eventChangedNotification,
+            object: container,
+            queue: nil
+        ) { [weak self] notification in
+            guard let self,
+                  let event = notification.userInfo?[NSPersistentCloudKitContainer.eventNotificationUserInfoKey] as? NSPersistentCloudKitContainer.Event,
+                  event.type == .import,
+                  event.endDate != nil,
+                  event.succeeded,
+                  let privateStore = self.privatePersistentStore,
+                  event.storeIdentifier == privateStore.identifier else { return }
+
+            self.removeOrphanedDocuments(in: privateStore)
+        }
+    }
+
+    /// Deletes documents in the private store that no longer belong to a custom field value.
+    /// Documents in the shared store belong to other users, so they're never touched.
+    private func removeOrphanedDocuments(in store: NSPersistentStore) {
+        let context = container.newBackgroundContext()
+        context.perform { [weak self] in
+            guard let self, !UserDefaults.standard.bool(forKey: Self.didRemoveOrphanedDocumentsKey) else { return }
+
+            let request: NSFetchRequest<DocumentEntity> = DocumentEntity.fetchRequest()
+            request.predicate = NSPredicate(format: "customFieldValue == nil")
+            request.affectedStores = [store]
+            request.includesPropertyValues = false
+
+            do {
+                let orphans = try context.fetch(request)
+                orphans.forEach(context.delete)
+                if context.hasChanges {
+                    try context.save()
+                }
+
+                UserDefaults.standard.set(true, forKey: Self.didRemoveOrphanedDocumentsKey)
+                if let observer = self.cloudKitEventObserver {
+                    NotificationCenter.default.removeObserver(observer)
+                    self.cloudKitEventObserver = nil
+                }
+            } catch {
+                // Leave the flag unset so the cleanup is retried after the next import.
+                context.rollback()
+            }
+        }
     }
     
 #if DEBUG

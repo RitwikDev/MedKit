@@ -102,7 +102,8 @@ struct TagsSectionView: View {
     
     private func handleAddNewTag() {
         guard !newTagValue.trimmedIsEmpty else { return }
-        let tag = Tag(value: newTagValue)
+        // Trim to match the duplicate check, so " Pain " isn't saved as a near-duplicate of "Pain".
+        let tag = Tag(value: newTagValue.trimmed)
         
         withAnimation {
             medicineEditorViewModel.addTag(tag)

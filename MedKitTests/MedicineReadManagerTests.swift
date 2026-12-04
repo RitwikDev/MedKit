@@ -30,13 +30,35 @@ struct MedicineReadManagerTests {
     }
     
     @Test
-    func fetchById_notFound_returnsBlankMedicine() throws {
+    func removeMedicinesWithoutID_deletesOnlyBlankLeftovers() throws {
+        let pc = PersistenceController.createForTesting(inMemory: true)
+        let context = pc.container.viewContext
+        let writeManager = MedicineWriteManager.createForTesting(context: context)
+        let readManager = MedicineReadManager.createForTesting(context: context)
+
+        // A real medicine, plus a blank one as created by the old `fetchById` fallback.
+        let realId = UUID()
+        try writeManager.save(Medicine(id: realId, name: "Real", tags: [], customFields: [], doseLogs: []))
+        _ = MedicineEntity(context: context)
+        try context.save()
+        #expect(try context.count(for: MedicineEntity.fetchRequest()) == 2)
+
+        pc.removeMedicinesWithoutID()
+
+        #expect(try context.count(for: MedicineEntity.fetchRequest()) == 1)
+        #expect(try readManager.fetchById(realId).name == "Real")
+    }
+
+    @Test
+    func fetchById_notFound_throwsAndDoesNotInsert() throws {
         let pc = PersistenceController.createForTesting(inMemory: true)
         let context = pc.container.viewContext
         let readManager = MedicineReadManager.createForTesting(context: context)
-        
-        // App currently generates an empty struct entity when it isn't found
-        let blankMed = try readManager.fetchById(UUID())
-        #expect(blankMed.name == "")
+
+        #expect(throws: AppError.medicineNotFound) {
+            try readManager.fetchById(UUID())
+        }
+        #expect(context.hasChanges == false)
+        #expect(try readManager.fetchAll().isEmpty)
     }
 }

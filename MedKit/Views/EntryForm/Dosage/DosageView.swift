@@ -285,7 +285,8 @@ struct DosageView: View {
     private var datesSectionView: some View {
         Section(content: {
             DatePickerView(
-                label: "\(draftDosage.startDate == nil ? "Add Start Date" : "Start Date")",
+                // Choose between separate keys (not an interpolated string) so both labels are localised.
+                label: draftDosage.startDate == nil ? "Add Start Date" : "Start Date",
                 date: $draftDosage.startDate
             )
             .onChange(of: draftDosage.startDate) { _, newValue in
@@ -300,7 +301,7 @@ struct DosageView: View {
             }
             
             DatePickerView(
-                label: "\(draftDosage.startDate == nil ? "Add End Date" : "End Date")",
+                label: draftDosage.endDate == nil ? "Add End Date" : "End Date",
                 date: $draftDosage.endDate
             )
             .onChange(of: draftDosage.endDate) { _, newValue in
@@ -330,7 +331,7 @@ struct DosageView: View {
     private var dateSectionView: some View {
         Section("Date") {
             DatePickerView(
-                label: "\(draftDosage.startDate == nil ? "Add Date" : "Remind On")",
+                label: draftDosage.startDate == nil ? "Add Date" : "Remind On",
                 date: $draftDosage.startDate
             )
         }

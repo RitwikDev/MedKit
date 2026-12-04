@@ -21,6 +21,18 @@ struct CalendarView: View {
         .background(Color(uiColor: .systemGroupedBackground))
         .shadow(radius: 6)
         .onAppear(perform: viewModel.initialiseMedicines)
+        // Keep events current while the calendar stays on screen, e.g. a dose marked as taken from a notification.
+        .task {
+            for await _ in NotificationCenter.default.notifications(named: NotificationManager.dataDidChangeNotification) {
+                viewModel.reloadMedicines()
+            }
+        }
+        // Changes synced from iCloud, including edits by people the medicine is shared with.
+        .task {
+            for await _ in NotificationCenter.default.notifications(named: .NSPersistentStoreRemoteChange) {
+                viewModel.reloadMedicines()
+            }
+        }
         .alert(
             "Error",
             isPresented: Binding(

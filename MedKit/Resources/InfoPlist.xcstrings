@@ -5,6 +5,12 @@
       "comment" : "Bundle name",
       "extractionState" : "extracted_with_value",
       "localizations" : {
+        "bho" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "MedKit"
+          }
+        },
         "en" : {
           "stringUnit" : {
             "state" : "new",
@@ -22,6 +28,12 @@
     "NSCameraUsageDescription" : {
       "extractionState" : "manual",
       "localizations" : {
+        "bho" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "दवाई के पैकेज के तस्वीर लेवे खातिर MedKit के कैमरा के अनुमति चाहीं। मुख्य जानकारी अपने-आप निकाले खातिर एआई द्वारा तस्वीर के जांच कइल जाई।"
+          }
+        },
         "en" : {
           "stringUnit" : {
             "state" : "translated",

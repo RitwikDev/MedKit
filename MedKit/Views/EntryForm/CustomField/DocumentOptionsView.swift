@@ -68,8 +68,13 @@ struct DocumentOptionsView: View {
                     customFieldValue.documentValue = selectedDocuments
                 } catch {
                     withAnimation {
+                        // Clear the files added before the failure too, so the preview matches the (empty) value.
+                        resetDocumentVariables()
                         customFieldValue.documentValue = nil
-                        errorMessage = AppError.documentAttachmentFailed.errorDescription ?? "Unable to attach file."
+                        // Prefer the specific reason, e.g. the 5 MB limit, over the generic message.
+                        errorMessage = (error as? AttachmentError)?.errorDescription
+                            ?? AppError.documentAttachmentFailed.errorDescription
+                            ?? "Unable to attach file."
                         showDocumentAlert = true
                     }
                 }
@@ -113,8 +118,9 @@ struct DocumentOptionsView: View {
         } catch {
             withAnimation {
                 showProgressView = false
-                if let validationError = error as? ValidationError {
-                    errorMessage = validationError.errorDescription ?? "Invalid image data."
+                // `validateImageData` throws `AttachmentError` (e.g. the 5 MB limit), so surface its message.
+                if let attachmentError = error as? AttachmentError {
+                    errorMessage = attachmentError.errorDescription ?? "Invalid image data."
                 } else {
                     errorMessage = AppError.documentAttachmentFailed.errorDescription ?? "Unable to attach photo."
                 }

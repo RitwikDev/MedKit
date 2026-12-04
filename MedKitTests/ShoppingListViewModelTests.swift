@@ -17,8 +17,12 @@ struct SLVMMocks {
             return fetchShoppingListMock
         }
         
+        /// The latest stored copy of each medicine, returned by `fetchById`.
+        var storedMedicines: [UUID: Medicine] = [:]
+
         func fetchById(_ id: UUID) throws -> Medicine {
-            throw NSError(domain: "MockError", code: 404)
+            guard let medicine = storedMedicines[id] else { throw AppError.medicineNotFound }
+            return medicine
         }
     }
     
@@ -96,9 +100,11 @@ struct ShoppingListViewModelTests {
             doseLogs: []
         )
         
+        readMock.storedMedicines[expectedItem.id] = expectedItem
+
         let viewModel = ShoppingListViewModel(readManager: readMock, writeManager: writeMock)
         viewModel.items = [expectedItem]
-        
+
         // Remove the item at index 0
         viewModel.removeFromShoppingList(at: IndexSet(integer: 0))
         
@@ -115,15 +121,52 @@ struct ShoppingListViewModelTests {
         let expectedItem1 = Medicine(id: UUID(), name: "First", isOnShoppingList: true, tags: [], customFields: [], doseLogs: [])
         let expectedItem2 = Medicine(id: UUID(), name: "Second", isOnShoppingList: true, tags: [], customFields: [], doseLogs: [])
         
+        readMock.storedMedicines[expectedItem1.id] = expectedItem1
+        readMock.storedMedicines[expectedItem2.id] = expectedItem2
+
         let viewModel = ShoppingListViewModel(readManager: readMock, writeManager: writeMock)
         viewModel.items = [expectedItem1, expectedItem2]
-        
+
         viewModel.clearShoppingList()
-        
+
         #expect(writeMock.savedMedicines.count == 2)
         #expect(writeMock.savedMedicines[0].isOnShoppingList == false)
         #expect(writeMock.savedMedicines[1].isOnShoppingList == false)
         #expect(readMock.fetchShoppingListCalled == true)
+    }
+
+    @Test
+    func removeFromShoppingList_savesLatestCopyNotStaleItem() {
+        let readMock = SLVMMocks.MockMedicineReadManager()
+        let writeMock = SLVMMocks.MockMedicineWriteManager()
+
+        let medicineId = UUID()
+        let staleItem = Medicine(id: medicineId, name: "Aspirin", isOnShoppingList: true, tags: [], customFields: [], doseLogs: [])
+        var latest = staleItem
+        latest.doseLogs = [DoseLogModel(date: Date(), isTaken: true, takenByUserName: "Partner")]
+        readMock.storedMedicines[medicineId] = latest
+
+        let viewModel = ShoppingListViewModel(readManager: readMock, writeManager: writeMock)
+        viewModel.items = [staleItem]
+
+        viewModel.removeFromShoppingList(at: IndexSet(integer: 0))
+
+        #expect(writeMock.savedMedicines.first?.doseLogs.count == 1)
+        #expect(writeMock.savedMedicines.first?.isOnShoppingList == false)
+    }
+
+    @Test
+    func removeFromShoppingList_alreadyDeletedIsIgnored() {
+        let readMock = SLVMMocks.MockMedicineReadManager()
+        let writeMock = SLVMMocks.MockMedicineWriteManager()
+
+        let viewModel = ShoppingListViewModel(readManager: readMock, writeManager: writeMock)
+        viewModel.items = [Medicine(id: UUID(), name: "Gone", isOnShoppingList: true, tags: [], customFields: [], doseLogs: [])]
+
+        viewModel.removeFromShoppingList(at: IndexSet(integer: 0))
+
+        #expect(writeMock.savedMedicines.isEmpty)
+        #expect(viewModel.errorMessage == nil)
     }
     
     @Test

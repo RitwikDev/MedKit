@@ -78,6 +78,28 @@ struct CalendarViewModelTests {
     }
     
     @Test
+    func reloadMedicines_picksUpChangedData() {
+        let readMock = CVMMocks.MockCalendarMedicineReadManager()
+        let viewModel = CalendarViewModel(
+            globalDataManager: CVMMocks.MockGlobalDataManager(),
+            calendarMedicineReadManager: readMock,
+            medicineReadManager: CVMMocks.MockMedicineReadManager(),
+            medicineWriteManager: CVMMocks.MockMedicineWriteManager(),
+            scheduleService: CVMMocks.MockScheduleGenerationService()
+        )
+        viewModel.reloadMedicines()
+        #expect(viewModel.medicines.isEmpty)
+
+        // Data changes while the calendar is open, e.g. a medicine added or synced from iCloud.
+        readMock.mockMedicines = [
+            CalendarMedicine(id: UUID(), name: "Aspirin", expiryDate: nil, dosage: nil, stock: nil, doseLogs: [])
+        ]
+        viewModel.reloadMedicines()
+
+        #expect(viewModel.medicines.map(\.name) == ["Aspirin"])
+    }
+
+    @Test
     func initialiseMedicines_fetchesData() async {
         let globalMock = CVMMocks.MockGlobalDataManager()
         let readMock = CVMMocks.MockCalendarMedicineReadManager()

@@ -20,7 +20,8 @@ struct CustomFieldsSectionView: View {
     @Environment(NavigationRouter.self) private var router
     @Environment(MedicineEditorViewModel.self) private var medicineEditorViewModel
     
-    @State private var text: String = ""
+    /// Pending input for each list field, keyed by field ID, so list fields don't share one text box.
+    @State private var listInputs: [UUID: String] = [:]
     @State private var imageToPreview: IdentifiableUIImage?
     @State private var documentToPreview: Document?
 
@@ -90,8 +91,13 @@ struct CustomFieldsSectionView: View {
                     
                 case .list:
                     if let list = customField.wrappedValue.listValue {
+                        let fieldId = customField.wrappedValue.id
+                        let input = listInputs[fieldId, default: ""]
                         HStack {
-                            TextField("Write something...", text: $text)
+                            TextField("Write something...", text: Binding(
+                                get: { listInputs[fieldId, default: ""] },
+                                set: { listInputs[fieldId] = $0 }
+                            ))
                             CircularButtonView(
                                 title: "Add",
                                 systemImage: "plus",
@@ -100,12 +106,12 @@ struct CustomFieldsSectionView: View {
                                 withAnimation {
                                     medicineEditorViewModel.addCustomListItem(
                                         to: customField.wrappedValue,
-                                        value: text.trimmed,
+                                        value: input.trimmed,
                                     )
                                 }
-                                text = ""
+                                listInputs[fieldId] = nil
                             }
-                            .disabled(text.trimmedIsEmpty)
+                            .disabled(input.trimmedIsEmpty)
                         }
                         
                         ForEach(list, id: \.self) { item in

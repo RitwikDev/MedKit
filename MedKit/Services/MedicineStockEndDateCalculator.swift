@@ -66,18 +66,20 @@ class MedicineStockEndDateCalculator
         case .fortnightly:
             rawStockEndDate = calendar.date(byAdding: .day, value: jumpsRequired * 14, to: nextDosageDate) ?? nextDosageDate
             
-        case .monthly:
-            rawStockEndDate = calendar.date(byAdding: .month, value: jumpsRequired, to: nextDosageDate) ?? nextDosageDate
-            
-        case .quarterly:
-            rawStockEndDate = calendar.date(byAdding: .month, value: jumpsRequired * 3, to: nextDosageDate) ?? nextDosageDate
-            
-        case .biannually:
-            rawStockEndDate = calendar.date(byAdding: .month, value: jumpsRequired * 6, to: nextDosageDate) ?? nextDosageDate
-            
-        case .annually:
-            rawStockEndDate = calendar.date(byAdding: .year, value: jumpsRequired, to: nextDosageDate) ?? nextDosageDate
-            
+        case .monthly, .quarterly, .biannually, .annually:
+            // Step through the actual dose dates: adding months to an already clamped date
+            // (e.g. 28 Feb from a 31 Jan start) would drift away from the start day.
+            var currentDate = nextDosageDate
+            for _ in 0..<jumpsRequired {
+                guard let dayAfter = calendar.date(byAdding: .day, value: 1, to: currentDate),
+                      let followingDose = MedicineDosageHelper.getNextDosageDate(for: dosage, startingFrom: dayAfter) else {
+                    // The schedule ends before the stock runs out.
+                    return nil
+                }
+                currentDate = followingDose
+            }
+            rawStockEndDate = currentDate
+
         case .custom:
             let futureDates = dosage.selectedDates.compactMap { calendar.date(from: $0) }
                 .map { calendar.startOfDay(for: $0) }

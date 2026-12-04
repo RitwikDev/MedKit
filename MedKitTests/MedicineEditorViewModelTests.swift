@@ -16,6 +16,18 @@ struct MEVMMocks {
         func removeAllPendingNotificationRequests() {}
     }
     
+    class MockMedicineReadManager: MedicineReadManagerProtocol {
+        /// The latest stored copy of each medicine, returned by `fetchById`.
+        var storedMedicines: [UUID: Medicine] = [:]
+
+        func fetchShoppingList() throws -> [Medicine] { [] }
+
+        func fetchById(_ id: UUID) throws -> Medicine {
+            guard let medicine = storedMedicines[id] else { throw AppError.medicineNotFound }
+            return medicine
+        }
+    }
+
     class MockMedicineWriteManager: MedicineWriteManagerProtocol {
         var savedMedicine: Medicine?
         func save(_ medicine: Medicine) throws { savedMedicine = medicine }
@@ -87,5 +99,105 @@ struct MedicineEditorViewModelTests {
         
         viewModel.removeTag(at: IndexSet(integer: 0))
         #expect(viewModel.medicine.tags.isEmpty)
+    }
+
+    @Test
+    func saveMedicine_keepsManuallyAddedShoppingListItem() throws {
+        let writeMock = MEVMMocks.MockMedicineWriteManager()
+        let viewModel = MedicineEditorViewModel(
+            medicine: Medicine(name: "Manual", isOnShoppingList: true, tags: [], customFields: [], doseLogs: []),
+            notificationManager: MEVMMocks.MockNotificationManager(),
+            writeManager: writeMock,
+            readManager: MEVMMocks.MockMedicineReadManager()
+        )
+
+        try viewModel.saveMedicine()
+
+        #expect(writeMock.savedMedicine?.isOnShoppingList == true)
+    }
+
+    @Test
+    func saveMedicine_removesResolvedAutomaticShoppingListItem() throws {
+        let writeMock = MEVMMocks.MockMedicineWriteManager()
+        let viewModel = MedicineEditorViewModel(
+            medicine: Medicine(
+                name: "Restocked",
+                stock: StockModel(id: UUID(), quantity: 0, unit: "tablets", endDate: .distantFuture),
+                isOnShoppingList: true,
+                tags: [],
+                customFields: [],
+                doseLogs: []
+            ),
+            notificationManager: MEVMMocks.MockNotificationManager(),
+            writeManager: writeMock,
+            readManager: MEVMMocks.MockMedicineReadManager()
+        )
+        viewModel.medicine.stock?.quantity = 30
+
+        try viewModel.saveMedicine()
+
+        #expect(writeMock.savedMedicine?.isOnShoppingList == false)
+    }
+
+    @Test
+    func saveMedicine_keepsDoseLogsAndStockChangedWhileFormWasOpen() throws {
+        let writeMock = MEVMMocks.MockMedicineWriteManager()
+        let readMock = MEVMMocks.MockMedicineReadManager()
+
+        let original = Medicine(
+            name: "Aspirin",
+            stock: StockModel(id: UUID(), quantity: 20, unit: "tablets", endDate: .distantFuture),
+            tags: [],
+            customFields: [],
+            doseLogs: []
+        )
+        // While the form is open, a dose is marked as taken from a notification.
+        var latest = original
+        latest.stock?.quantity = 19
+        latest.doseLogs = [DoseLogModel(date: Date(), isTaken: true, takenByUserName: "You")]
+        readMock.storedMedicines[original.id] = latest
+
+        let viewModel = MedicineEditorViewModel(
+            medicine: original,
+            notificationManager: MEVMMocks.MockNotificationManager(),
+            writeManager: writeMock,
+            readManager: readMock
+        )
+        viewModel.medicine.name = "Aspirin 75"
+
+        try viewModel.saveMedicine()
+
+        #expect(writeMock.savedMedicine?.name == "Aspirin 75")
+        #expect(writeMock.savedMedicine?.doseLogs.count == 1)
+        #expect(writeMock.savedMedicine?.stock?.quantity == 19)
+    }
+
+    @Test
+    func saveMedicine_userEditedQuantityWins() throws {
+        let writeMock = MEVMMocks.MockMedicineWriteManager()
+        let readMock = MEVMMocks.MockMedicineReadManager()
+
+        let original = Medicine(
+            name: "Aspirin",
+            stock: StockModel(id: UUID(), quantity: 20, unit: "tablets", endDate: .distantFuture),
+            tags: [],
+            customFields: [],
+            doseLogs: []
+        )
+        var latest = original
+        latest.stock?.quantity = 19
+        readMock.storedMedicines[original.id] = latest
+
+        let viewModel = MedicineEditorViewModel(
+            medicine: original,
+            notificationManager: MEVMMocks.MockNotificationManager(),
+            writeManager: writeMock,
+            readManager: readMock
+        )
+        viewModel.medicine.stock?.quantity = 50
+
+        try viewModel.saveMedicine()
+
+        #expect(writeMock.savedMedicine?.stock?.quantity == 50)
     }
 }

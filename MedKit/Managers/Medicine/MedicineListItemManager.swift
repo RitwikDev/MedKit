@@ -90,7 +90,13 @@ class MedicineListItemManager: MedicineListItemManagerProtocol {
             guard let entity = results.first, let stockEntity = entity.stock else {
                 return
             }
-            
+
+            let wasDue = ShoppingListPopulationHelper.shouldPopulate(
+                stockEndDate: stockEntity.endDate,
+                expiryDate: entity.expiryDate,
+                stockQuantity: stockEntity.quantity
+            )
+
             let stock: StockModel = .init(
                 id: stockEntity.id ?? UUID(),
                 quantity: quantity,
@@ -110,12 +116,17 @@ class MedicineListItemManager: MedicineListItemManagerProtocol {
             stockEntity.quantity = quantity
             entity.stock = stockEntity
             
-            // Populate shopping list if within 7 days
-            if ShoppingListPopulationHelper.shouldPopulate(stockEndDate: stockEntity.endDate, expiryDate: entity.expiryDate, stockQuantity: stockEntity.quantity) {
-                entity.isOnShoppingList = true
-            } else {
-                entity.isOnShoppingList = false
-            }
+            // Populate shopping list if within 7 days, keeping manually added items
+            let isDue = ShoppingListPopulationHelper.shouldPopulate(
+                stockEndDate: stockEntity.endDate,
+                expiryDate: entity.expiryDate,
+                stockQuantity: stockEntity.quantity
+            )
+            entity.isOnShoppingList = ShoppingListPopulationHelper.resolveIsOnShoppingList(
+                wasOnList: entity.isOnShoppingList,
+                wasDue: wasDue,
+                isDue: isDue
+            )
             
             if (context.hasChanges) {
                 try context.save()

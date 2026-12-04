@@ -62,12 +62,26 @@ struct MedicineCustomFieldFormView: View {
             
         }
         .scrollDismissesKeyboard(.interactively)
-        .onAppear {
+        // Rebuild the value from the inputs when the chosen field changes (and on first display), so the
+        // saved value always matches what's on screen. In particular, the date picker starts on `date`
+        // but `onChange(of: date)` only fires when it moves, so keeping today's date used to fail validation.
+        .onChange(of: customFieldDefinition, initial: true) {
             customFieldValue.definition = customFieldDefinition
             customFieldValue.textValue = nil
             customFieldValue.dateValue = nil
             customFieldValue.listValue = nil
             customFieldValue.documentValue = nil
+
+            switch customFieldDefinition.dataType {
+            case .text:
+                customFieldValue.textValue = text.trimmedIsEmpty ? nil : text
+            case .date:
+                customFieldValue.dateValue = date
+            case .list:
+                customFieldValue.listValue = textList.isEmpty ? nil : textList.map { $0.text.trimmed }
+            case .documents:
+                customFieldValue.documentValue = selectedDocuments.isEmpty ? nil : selectedDocuments
+            }
         }
         .onChange(of: text) { oldValue, newValue in
             // This condition is required because self.text is being reused for self.textList

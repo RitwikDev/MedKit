@@ -26,6 +26,26 @@ struct MedicineWriteManagerTests {
     }
     
     @Test
+    func deleteMedicine_alsoDeletesAttachedDocuments() throws {
+        let pc = PersistenceController.createForTesting(inMemory: true)
+        let context = pc.container.viewContext
+        let writeManager = MedicineWriteManager.createForTesting(context: context)
+
+        let medId = UUID()
+        let document = Document(name: "Prescription", documentExtension: "pdf", documentData: Data([1, 2, 3]), documentType: .document)
+        let field = CustomFieldValue(
+            documentValue: [document],
+            definition: CustomField(label: "Files", dataType: .documents)
+        )
+        try writeManager.save(Medicine(id: medId, name: "WithDocs", tags: [], customFields: [field], doseLogs: []))
+        #expect(try context.count(for: DocumentEntity.fetchRequest()) == 1)
+
+        try writeManager.deleteMedicine(id: medId)
+
+        #expect(try context.count(for: DocumentEntity.fetchRequest()) == 0)
+    }
+
+    @Test
     func deleteMedicine() throws {
         let pc = PersistenceController.createForTesting(inMemory: true)
         let context = pc.container.viewContext
@@ -42,8 +62,9 @@ struct MedicineWriteManagerTests {
         // Delete it
         try writeManager.deleteMedicine(id: medId)
         
-        let deletedMed = try readManager.fetchById(medId)
-        #expect(deletedMed.name == "")
+        #expect(throws: AppError.medicineNotFound) {
+            try readManager.fetchById(medId)
+        }
     }
     
     @Test
@@ -61,7 +82,11 @@ struct MedicineWriteManagerTests {
         
         try writeManager.deleteAllMedicines()
         
-        let blankMed1 = try readManager.fetchById(med1Id)
-        #expect(blankMed1.name == "")
+        #expect(throws: AppError.medicineNotFound) {
+            try readManager.fetchById(med1Id)
+        }
+        #expect(throws: AppError.medicineNotFound) {
+            try readManager.fetchById(med2Id)
+        }
     }
 }

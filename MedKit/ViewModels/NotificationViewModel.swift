@@ -86,7 +86,7 @@ class NotificationViewModel {
         notificationManager.removeAllPendingNotificationRequests()
     }
     
-    /// Reschedules irregular dosage notifications if none are currently pending
+    /// Rebuilds regular dosage notifications and reschedules irregular ones if none are currently pending
     func reschedulePendingIrregularNotificationsIfNeeded() {
         Task {
             await notificationManager.reschedulePendingIrregularNotificationsIfNeeded()

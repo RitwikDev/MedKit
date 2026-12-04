@@ -97,4 +97,43 @@ struct MedicineDosageHelperTests {
         let nextDate = MedicineDosageHelper.getNextDosageDate(for: dosage, startingFrom: today)
         #expect(nextDate == nil)
     }
+
+    @Test(arguments: [
+        (RepeatType.monthly, 2027, 3, 1, 2027, 3, 31),
+        (RepeatType.monthly, 2027, 3, 15, 2027, 3, 31),
+        (RepeatType.monthly, 2027, 5, 1, 2027, 5, 31),
+        (RepeatType.monthly, 2027, 2, 15, 2027, 2, 28),
+        (RepeatType.quarterly, 2027, 5, 1, 2027, 7, 31),
+        (RepeatType.biannually, 2027, 8, 1, 2028, 1, 31)
+    ])
+    func getNextDosageDate_endOfMonthStartDoesNotDrift(
+        repeatType: RepeatType,
+        baseYear: Int, baseMonth: Int, baseDay: Int,
+        expectedYear: Int, expectedMonth: Int, expectedDay: Int
+    ) {
+        let calendar = Calendar.current
+        let start = calendar.date(from: DateComponents(year: 2027, month: 1, day: 31))!
+        let base = calendar.date(from: DateComponents(year: baseYear, month: baseMonth, day: baseDay))!
+        let expected = calendar.date(from: DateComponents(year: expectedYear, month: expectedMonth, day: expectedDay))!
+
+        let dosage = DosageModel(startDate: start, repeatType: repeatType)
+
+        let nextDate = MedicineDosageHelper.getNextDosageDate(for: dosage, startingFrom: base)
+        #expect(nextDate == expected)
+    }
+
+    @Test
+    func stockEndDate_monthlyEndOfMonthStartDoesNotDrift() {
+        let calendar = Calendar.current
+        let start = calendar.date(from: DateComponents(year: 2027, month: 1, day: 31))!
+        let base = calendar.date(from: DateComponents(year: 2027, month: 2, day: 1))!
+        let expected = calendar.date(from: DateComponents(year: 2027, month: 3, day: 31))!
+
+        let dosage = DosageModel(dosageQuantity: 1, startDate: start, reminderTimes: [ReminderTime(time: start)], repeatType: .monthly)
+        // Enough for two doses: 28 Feb and 31 Mar.
+        let stock = StockModel(id: UUID(), quantity: 2, unit: "tablets", endDate: .distantFuture)
+
+        let endDate = MedicineStockEndDateCalculator.calculate(stock: stock, dosage: dosage, startingFrom: base)
+        #expect(endDate == expected)
+    }
 }

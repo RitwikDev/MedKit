@@ -24,7 +24,15 @@ class ShoppingListPopulationHelper {
         
         return false
     }
-    
+
+    /// Decides whether a medicine should be on the shopping list after its stock or dates change.
+    ///
+    /// Items added automatically leave the list once their reason no longer applies. An item that was
+    /// on the list without an automatic reason was added manually, so it stays until the user removes it.
+    static func resolveIsOnShoppingList(wasOnList: Bool, wasDue: Bool, isDue: Bool) -> Bool {
+        isDue || (wasOnList && !wasDue)
+    }
+
     static func getReason(stockEndDate: Date?, expiryDate: Date?, stockQuantity: Float? = nil) -> [String] {
         let calendar = Calendar.current
         guard let cutoffDate = calendar.date(byAdding: .day, value: 7, to: Date()) else { return [(String(localized: "Added to list"))] }

@@ -38,23 +38,33 @@ struct CameraAndPhotoPickerView: View {
                 errorView
             } else {
                 if let capturedImage = camera.capturedImage {
-                    PhotoPreviewView(cameraService: camera, photo: capturedImage) {
-                        withAnimation {
-                            Task {
-                                await setupCamera()
+                    PhotoPreviewView(
+                        cameraService: camera,
+                        photo: capturedImage,
+                        dismissButtonAction: {
+                            withAnimation {
+                                Task {
+                                    await setupCamera()
+                                }
+                                camera.capturedImage = nil
                             }
-                            camera.capturedImage = nil
-                        }
-                    }
+                        },
+                        scanCompletedAction: { camera.capturedImage = nil }
+                    )
                 } else if let selectedPhoto = selectedPhoto {
-                    PhotoPreviewView(cameraService: camera, photo: selectedPhoto) {
-                        withAnimation {
-                            Task {
-                                await setupCamera()
+                    PhotoPreviewView(
+                        cameraService: camera,
+                        photo: selectedPhoto,
+                        dismissButtonAction: {
+                            withAnimation {
+                                Task {
+                                    await setupCamera()
+                                }
+                                self.selectedPhoto = nil
                             }
-                            self.selectedPhoto = nil
-                        }
-                    }
+                        },
+                        scanCompletedAction: { self.selectedPhoto = nil }
+                    )
                 } else {
                     cameraFeedLayer
                     

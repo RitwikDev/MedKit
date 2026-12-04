@@ -7,9 +7,10 @@ import SwiftUI
 
 struct ShoppingListView: View {
     @Environment(\.colorScheme) private var colourScheme
-    @Environment(NavigationRouter.self) private var router
     @Environment(ShoppingListViewModel.self) private var viewModel
-    
+
+    /// This tab's own navigation history, so pushing here doesn't also push onto the Medicines tab.
+    @State private var router = NavigationRouter()
     @State private var showConfirmationDialog: Bool = false
     
     private let pub = NotificationCenter.default.publisher(for: NotificationManager.dataDidChangeNotification)
@@ -79,8 +80,10 @@ struct ShoppingListView: View {
                 }
             }
         }
+        // Screens pushed from this tab navigate within this tab's own stack.
+        .environment(router)
     }
-    
+
     private var clearShoppingListButton: some View {
         Button(role: .destructive) {
             showConfirmationDialog.toggle()

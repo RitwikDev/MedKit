@@ -12,7 +12,7 @@
         <attribute name="textListValueData" optional="YES" attributeType="Binary" allowsExternalBinaryDataStorage="YES"/>
         <attribute name="textValue" optional="YES" attributeType="String"/>
         <relationship name="definition" optional="YES" maxCount="1" deletionRule="Nullify" destinationEntity="CustomFieldEntity" inverseName="values" inverseEntity="CustomFieldEntity"/>
-        <relationship name="documents" optional="YES" toMany="YES" deletionRule="Nullify" destinationEntity="DocumentEntity" inverseName="customFieldValue" inverseEntity="DocumentEntity"/>
+        <relationship name="documents" optional="YES" toMany="YES" deletionRule="Cascade" destinationEntity="DocumentEntity" inverseName="customFieldValue" inverseEntity="DocumentEntity"/>
         <relationship name="medicine" optional="YES" maxCount="1" deletionRule="Nullify" destinationEntity="MedicineEntity" inverseName="customFields" inverseEntity="MedicineEntity"/>
     </entity>
     <entity name="DocumentEntity" representedClassName="DocumentEntity" syncable="YES" codeGenerationType="class">
