@@ -8,6 +8,8 @@
 import SwiftUI
 
 struct ShoppingListItemView: View {
+    @Environment(\.colorScheme) private var colorScheme
+    
     let medicine: Medicine
     
     private var reasons: [String] {
@@ -53,6 +55,19 @@ struct ShoppingListItemView: View {
             }
         }
         .tag(medicine.id)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding()
+        .roundedRectBackground(
+            colour: colorScheme == .dark ?
+            Color(uiColor: .systemGray4) :
+                Color(uiColor: .systemBackground)
+        )
+        .shadow(
+            color: colorScheme == .dark ? .black :
+                    .gray,
+            radius: 10
+        )
+        .padding(.vertical, 5)
     }
 }
 

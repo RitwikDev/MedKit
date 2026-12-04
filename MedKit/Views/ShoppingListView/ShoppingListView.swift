@@ -16,16 +16,11 @@ struct ShoppingListView: View {
     private let pub = NotificationCenter.default.publisher(for: NotificationManager.dataDidChangeNotification)
     
     private var backgroundColour: Color {
-        if (colourScheme == .light) {
-            return Color(uiColor: .secondarySystemBackground)
-        } else {
-            return Color(uiColor: .systemBackground)
-        }
+        Color(uiColor: .secondarySystemBackground)
     }
     
     var body: some View {
-        @Bindable var routerBindable = router
-        NavigationStack(path: $routerBindable.path) {
+        NavigationSplitView(preferredCompactColumn: router.preferredCompactColumn) {
             VStack {
                 if (viewModel.items.isEmpty) {
                     ScrollView {
@@ -36,16 +31,20 @@ struct ShoppingListView: View {
                     List {
                         ForEach(viewModel.items) { medicine in
                             Button {
-                                router.navigate(to: .readOnlyMedicineForm(for: medicine))
+                                router.show(.readOnlyMedicineForm(for: medicine))
                             } label: {
                                 ShoppingListItemView(medicine: medicine)
                             }
+                            .listRowSeparator(.hidden)
+                            .listRowInsets(EdgeInsets(top: 6, leading: 16, bottom: 6, trailing: 16))
+                            .listRowBackground(Color.clear)
                         }
                         .onDelete(perform: performOnDelete)
                     }
+                    .listStyle(.plain)
+                    .scrollContentBackground(.hidden)
                 }
             }
-            .background(backgroundColour)
             .refreshable {
                 viewModel.fetchShoppingList()
             }
@@ -61,8 +60,8 @@ struct ShoppingListView: View {
             .onReceive(pub) { _ in
                 viewModel.fetchShoppingList()
             }
-            .navigationDestination(for: NavigationPathEnum.self) { destination in
-                destination.destination
+            .onChange(of: viewModel.items.map(\.id)) { oldIDs, newIDs in
+                router.dismissDetailIfRemoved(oldIDs: oldIDs, newIDs: newIDs)
             }
             .alert(
                 "Error",
@@ -78,6 +77,12 @@ struct ShoppingListView: View {
                 if let errorMsg = viewModel.errorMessage {
                     Text(errorMsg)
                 }
+            }
+            .background(backgroundColour)
+            .splitListColumn()
+        } detail: {
+            SplitDetailColumn {
+                ContentUnavailableView("Select a Medicine", systemImage: "cart")
             }
         }
         // Screens pushed from this tab navigate within this tab's own stack.

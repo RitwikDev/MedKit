@@ -12,6 +12,8 @@ struct DocumentCarouselCellView: View {
     var showDeleteButton: Bool = true
     var deleteButtonAction: () -> Void = { }
     
+    @Environment(\.carouselWidth) private var carouselWidth
+    
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             Text(document.name)
@@ -19,7 +21,7 @@ struct DocumentCarouselCellView: View {
                 .fontDesign(.rounded)
                 .padding(5)
         }
-        .frame(minWidth: 200, maxWidth: UIScreen.main.bounds.width / 2, minHeight: 200)
+        .frame(minWidth: 200, maxWidth: carouselWidth.map { max(200, $0 / 2) } ?? .infinity, minHeight: 200)
         .background(Color(uiColor: .systemGroupedBackground))
         .overlay(alignment: .bottom) {
             bottomOverlay

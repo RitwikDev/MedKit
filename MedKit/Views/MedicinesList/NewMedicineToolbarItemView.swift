@@ -13,13 +13,13 @@ struct NewMedicineToolbarItemView: View {
     var body: some View {
         Menu {
             Button {
-                router.navigate(to: .medicineForm(for: .init()))
+                router.show(.medicineForm(for: .init()))
             } label: {
                 Label("Manual", systemImage: "pencil")
             }
             
             Button {
-                router.navigate(to: .cameraAndPhotoPicker)
+                router.show(.cameraAndPhotoPicker)
             } label: {
                 Label("Scan", systemImage: "camera.viewfinder")
             }

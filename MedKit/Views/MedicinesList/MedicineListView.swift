@@ -11,6 +11,7 @@ import NotificationCenter
 
 struct MedicineListView: View {
     @Environment(\.colorScheme) private var colourScheme
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @Environment(GlobalDataViewModel.self) private var globalDataViewModel
     @Environment(MedicineViewModel.self) private var medicineViewModel
     @Environment(NavigationRouter.self) private var router
@@ -41,15 +42,19 @@ struct MedicineListView: View {
         }
     }
     
+    /// True when the split view is collapsed to one column with a medicine on top, so the tab bar should hide.
+    private var isShowingCollapsedDetail: Bool {
+        horizontalSizeClass == .compact && router.compactColumn == .detail
+    }
+    
     private var backgroundColour: Color {
         Color(uiColor: .secondarySystemBackground)
     }
     
     var body: some View {
-        @Bindable var router = router
         @Bindable var medicineViewModel = medicineViewModel
         
-        NavigationStack(path: $router.path) {
+        NavigationSplitView(preferredCompactColumn: router.preferredCompactColumn) {
             VStack {
                 if (medicineViewModel.medicines.isEmpty) {
                     ScrollView {
@@ -115,16 +120,16 @@ struct MedicineListView: View {
                     MedicineListControlsView(isDrawerOpen: $isControlsSheetOpen)
                 }
             }
-            .onChange(of: router.path) { _, newValue in
+            .onChange(of: isShowingCollapsedDetail, initial: true) { _, newValue in
                 withAnimation(.bouncy(duration: 5)) {
-                    tabBarVisibility = newValue.count == 0 ? .automatic : .hidden
+                    tabBarVisibility = newValue ? .hidden : .automatic
                 }
+            }
+            .onChange(of: medicineViewModel.medicines.map(\.id)) { oldIDs, newIDs in
+                router.dismissDetailIfRemoved(oldIDs: oldIDs, newIDs: newIDs)
             }
             .onChange(of: sortSelection) { _, newValue in
                 medicineViewModel.fetchAllMedicines(sortOn: sortSelection)
-            }
-            .navigationDestination(for: NavigationPathEnum.self) { route in
-                route.destination
             }
             .navigationTitle("Medicines")
             .toolbar(tabBarVisibility, for: .tabBar)
@@ -154,6 +159,11 @@ struct MedicineListView: View {
                 }
             }
             .background(backgroundColour)
+            .splitListColumn()
+        } detail: {
+            SplitDetailColumn {
+                ContentUnavailableView("Select a Medicine", systemImage: "pills")
+            }
         }
         .searchable(text: $searchQuery)
         .sheet(isPresented: $isControlsSheetOpen) {

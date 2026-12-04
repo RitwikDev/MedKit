@@ -18,7 +18,7 @@ struct MedicineListItemView: View {
     var body: some View {
         Button {
             if let completeMedicine = medicineViewModel.getById(medicine.id) {
-                router.navigate(to: .medicineForm(for: completeMedicine))
+                router.show(.medicineForm(for: completeMedicine))
             }
         } label: {
             buttonLabel

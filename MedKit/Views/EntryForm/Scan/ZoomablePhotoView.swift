@@ -49,6 +49,7 @@ public struct ZoomablePhotoView: UIViewRepresentable {
 public class PhotoScrollView: UIScrollView {
     let imageView = UIImageView()
     private var isConfigured = false
+    private var configuredSize: CGSize = .zero
     
     init(image: UIImage) {
         super.init(frame: .zero)
@@ -84,10 +85,12 @@ public class PhotoScrollView: UIScrollView {
     public override func layoutSubviews() {
         super.layoutSubviews()
         
-        // Wait until the view has physical dimensions before calculating the initial zoom
-        if !isConfigured && bounds.width > 0 && imageView.image != nil {
+        // Wait until the view has physical dimensions before calculating the initial zoom,
+        // and recalculate whenever the size changes (e.g. window resize or device fold/unfold)
+        if (!isConfigured || bounds.size != configuredSize) && bounds.width > 0 && imageView.image != nil {
             configureImageScale()
             isConfigured = true
+            configuredSize = bounds.size
         }
         centerImage()
     }

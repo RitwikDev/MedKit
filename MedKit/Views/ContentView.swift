@@ -123,7 +123,7 @@ struct ContentView: View {
             try? await Task.sleep(nanoseconds: 100_000_000) // 0.1 seconds
             await MainActor.run {
                 if let medicine = try? MedicineReadManager.shared.fetchById(medicineId) {
-                    router.navigate(to: .medicineForm(for: medicine))
+                    router.show(.medicineForm(for: medicine))
                 }
             }
         }

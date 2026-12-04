@@ -20,6 +20,18 @@ enum NavigationPathEnum: Hashable {
     case vitalRecordDetail(id: UUID)
     case vitalChart(id: UUID)
     
+    /// The ID of the item this screen shows, used to close it when that item is deleted.
+    var itemID: UUID? {
+        switch self {
+        case .medicineForm(let medicine), .readOnlyMedicineForm(let medicine):
+            medicine.id
+        case .vitalRecordDetail(let id):
+            id
+        default:
+            nil
+        }
+    }
+    
     @ViewBuilder
     var destination: some View {
         switch self {

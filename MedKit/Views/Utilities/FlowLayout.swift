@@ -12,7 +12,7 @@ struct FlowLayout: Layout {
     var lineSpacing: CGFloat = 12
 
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
-        let result = FlowResult(in: proposal.width ?? UIScreen.main.bounds.width, subviews: subviews, spacing: spacing, lineSpacing: lineSpacing)
+        let result = FlowResult(in: proposal.width ?? .infinity, subviews: subviews, spacing: spacing, lineSpacing: lineSpacing)
         return result.size
     }
 
@@ -37,7 +37,8 @@ struct FlowLayout: Layout {
 
             for subview in subviews {
                 // 2. Tell the subview it cannot exceed the screen width
-                let subviewSize = subview.sizeThatFits(ProposedViewSize(width: maxWidth, height: nil))
+                // With no width constraint (maxWidth is infinite), ask for the subview's ideal size instead
+                let subviewSize = subview.sizeThatFits(ProposedViewSize(width: maxWidth.isFinite ? maxWidth : nil, height: nil))
                 
                 if currentX + subviewSize.width > maxWidth, currentX > 0 {
                     currentX = 0
@@ -51,7 +52,9 @@ struct FlowLayout: Layout {
             }
             
             self.frames = frames
-            self.size = CGSize(width: maxWidth, height: currentY + lineHeight)
+            // With no width constraint, report the width the subviews actually use
+            let usedWidth = frames.map(\.maxX).max() ?? 0
+            self.size = CGSize(width: maxWidth.isFinite ? maxWidth : usedWidth, height: currentY + lineHeight)
         }
     }
 }

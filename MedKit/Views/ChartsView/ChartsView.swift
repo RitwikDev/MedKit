@@ -27,8 +27,7 @@ struct ChartsView: View {
     }
     
     var body: some View {
-        @Bindable var routerBindable = router
-        NavigationStack(path: $routerBindable.path) {
+        NavigationSplitView(preferredCompactColumn: router.preferredCompactColumn) {
             Group {
                 if viewModel.recordTypes.isEmpty {
                     ScrollView {
@@ -38,10 +37,11 @@ struct ChartsView: View {
                 } else {
                     List {
                         ForEach(viewModel.recordTypes) { recordType in
-                            NavigationLink(value: NavigationPathEnum.vitalRecordDetail(id: recordType.id)) {
+                            Button {
+                                router.show(.vitalRecordDetail(id: recordType.id))
+                            } label: {
                                 VitalRecordTypeRowView(recordType: recordType)
                             }
-                            // Not destructive and no full swipe, so the row stays put until deletion is confirmed.
                             .swipeActions(edge: .trailing, allowsFullSwipe: false) {
                                 Button {
                                     confirmDeletion(of: recordType)
@@ -57,8 +57,13 @@ struct ChartsView: View {
                                     Label("Delete", systemImage: "trash")
                                 }
                             }
+                            .listRowSeparator(.hidden)
+                            .listRowInsets(EdgeInsets(top: 6, leading: 16, bottom: 6, trailing: 16))
+                            .listRowBackground(Color.clear)
                         }
                     }
+                    .listStyle(.plain)
+                    .scrollContentBackground(.hidden)
                 }
             }
             .navigationTitle("Charts")
@@ -74,6 +79,9 @@ struct ChartsView: View {
             .refreshable {
                 viewModel.fetchAllRecordTypes()
             }
+            .onChange(of: viewModel.recordTypes.map(\.id)) { oldIDs, newIDs in
+                router.dismissDetailIfRemoved(oldIDs: oldIDs, newIDs: newIDs)
+            }
             .sheet(isPresented: $isAddRecordTypeSheetPresented) {
                 AddVitalRecordTypeView(availablePresets: availablePresets)
             }
@@ -84,9 +92,6 @@ struct ChartsView: View {
                 }
             } message: { recordType in
                 Text("All entries in \(recordType.displayName) will be deleted. You cannot undo this action.")
-            }
-            .navigationDestination(for: NavigationPathEnum.self) { destination in
-                destination.destination
             }
             .alert(
                 "Error",
@@ -104,6 +109,11 @@ struct ChartsView: View {
                 }
             }
             .background(backgroundColour)
+            .splitListColumn()
+        } detail: {
+            SplitDetailColumn {
+                ContentUnavailableView("Select a Record", systemImage: "chart.xyaxis.line")
+            }
         }
         // Screens pushed from this tab navigate within this tab's own stack.
         .environment(router)
@@ -120,37 +130,6 @@ struct ChartsView: View {
     private func confirmDeletion(of recordType: VitalRecordType) {
         recordTypeToDelete = recordType
         showDeleteAlert = true
-    }
-}
-
-/// A row in the Charts list showing a record type and its latest value.
-struct VitalRecordTypeRowView: View {
-    let recordType: VitalRecordType
-    
-    var body: some View {
-        HStack(spacing: 12) {
-            Image(systemName: recordType.systemImage)
-                .font(.title2)
-                .foregroundStyle(.tint)
-                .frame(width: 36)
-                .accessibilityHidden(true)
-            
-            VStack(alignment: .leading, spacing: 4) {
-                Text(recordType.displayName)
-                    .font(.headline)
-                
-                if let latestEntry = recordType.latestEntry {
-                    Text(recordType.formattedValue(of: latestEntry))
-                        .font(.subheadline)
-                    Text(latestEntry.date, format: .dateTime.day().month().year().hour().minute())
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                } else {
-                    EmptyEntryView(text: "No entries")
-                        .font(.subheadline)
-                }
-            }
-        }
     }
 }
 
