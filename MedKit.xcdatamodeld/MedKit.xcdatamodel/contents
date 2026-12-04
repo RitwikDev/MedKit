@@ -80,4 +80,23 @@
         <attribute name="value" optional="YES" attributeType="String"/>
         <relationship name="medicines" optional="YES" toMany="YES" deletionRule="Nullify" destinationEntity="MedicineEntity" inverseName="tags" inverseEntity="MedicineEntity"/>
     </entity>
+    <entity name="VitalEntryEntity" representedClassName="VitalEntryEntity" syncable="YES" codeGenerationType="class">
+        <attribute name="date" optional="YES" attributeType="Date" usesScalarValueType="NO"/>
+        <attribute name="id" optional="YES" attributeType="UUID" usesScalarValueType="NO"/>
+        <attribute name="note" optional="YES" attributeType="String"/>
+        <attribute name="value1" optional="YES" attributeType="Double" defaultValueString="0.0" usesScalarValueType="YES"/>
+        <attribute name="value2" optional="YES" attributeType="Double" defaultValueString="0.0" usesScalarValueType="YES"/>
+        <relationship name="recordType" optional="YES" maxCount="1" deletionRule="Nullify" destinationEntity="VitalRecordTypeEntity" inverseName="entries" inverseEntity="VitalRecordTypeEntity"/>
+    </entity>
+    <entity name="VitalRecordTypeEntity" representedClassName="VitalRecordTypeEntity" syncable="YES" codeGenerationType="class">
+        <attribute name="createdDate" optional="YES" attributeType="Date" usesScalarValueType="NO"/>
+        <attribute name="id" optional="YES" attributeType="UUID" usesScalarValueType="NO"/>
+        <attribute name="name" optional="YES" attributeType="String"/>
+        <attribute name="presetKey" optional="YES" attributeType="String"/>
+        <attribute name="primaryLabel" optional="YES" attributeType="String"/>
+        <attribute name="secondaryLabel" optional="YES" attributeType="String"/>
+        <attribute name="unit" optional="YES" attributeType="String"/>
+        <attribute name="valueCount" optional="YES" attributeType="Integer 16" defaultValueString="1" usesScalarValueType="YES"/>
+        <relationship name="entries" optional="YES" toMany="YES" deletionRule="Cascade" destinationEntity="VitalEntryEntity" inverseName="recordType" inverseEntity="VitalEntryEntity"/>
+    </entity>
 </model>

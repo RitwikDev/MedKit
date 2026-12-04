@@ -13,11 +13,13 @@ private enum DataType: String {
     case ingredients = "All Ingredients"
     case tags = "All Tags"
     case customFields = "All Custom Fields"
+    case chartRecords = "All Chart Records"
 }
 
 struct SettingsResetApplicationView: View {
     @Environment(GlobalDataViewModel.self) private var globalDataViewModel
     @Environment(MedicineViewModel.self) private var medicineListViewModel
+    @Environment(VitalsViewModel.self) private var vitalsViewModel
     
     @State private var showDeleteConfirmationDialog: Bool = false
     @State private var dataType: DataType = .all
@@ -48,6 +50,12 @@ struct SettingsResetApplicationView: View {
             }
             .disabled(medicineListViewModel.medicines.isEmpty)
             
+            Button("Delete All Chart Records", role: .destructive) {
+                dataType = .chartRecords
+                showDeleteConfirmationDialog.toggle()
+            }
+            .disabled(vitalsViewModel.recordTypes.isEmpty)
+            
             Button("Delete All Data", role: .destructive) {
                 dataType = .all
                 showDeleteConfirmationDialog.toggle()
@@ -57,6 +65,7 @@ struct SettingsResetApplicationView: View {
                 && globalDataViewModel.allIngredients.isEmpty
                 && globalDataViewModel.allTags.isEmpty
                 && globalDataViewModel.allCustomFields.isEmpty
+                && vitalsViewModel.recordTypes.isEmpty
             )
         }
         .navigationTitle("Reset Application")
@@ -71,6 +80,7 @@ struct SettingsResetApplicationView: View {
                     case .ingredients: handleDeleteAllIngredients()
                     case .tags: handleDeleteAllTags()
                     case .customFields: handleDeleteAllCustomFields()
+                    case .chartRecords: handleDeleteAllChartRecords()
                     }
                 } label: {
                     Text("Erase \(Text(LocalizedStringKey(dataType.rawValue)))")
@@ -87,6 +97,7 @@ struct SettingsResetApplicationView: View {
             globalDataViewModel.deleteAllIngredients()
             globalDataViewModel.deleteAllCustomFields()
             medicineListViewModel.deleteAllMedicines()
+            vitalsViewModel.deleteAllRecordTypes()
         }
     }
     
@@ -113,10 +124,17 @@ struct SettingsResetApplicationView: View {
             globalDataViewModel.deleteAllCustomFields()
         }
     }
+    
+    private func handleDeleteAllChartRecords() {
+        withAnimation {
+            vitalsViewModel.deleteAllRecordTypes()
+        }
+    }
 }
 
 #Preview {
     SettingsResetApplicationView()
         .environment(GlobalDataViewModel())
         .environment(MedicineViewModel())
+        .environment(VitalsViewModel())
 }

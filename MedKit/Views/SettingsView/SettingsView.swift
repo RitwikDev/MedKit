@@ -10,6 +10,7 @@ import UserNotifications
 
 struct SettingsView: View {
     @Environment(GlobalDataViewModel.self) private var globalDataViewModel
+    @Environment(VitalsViewModel.self) private var vitalsViewModel
     
     var applicationVersion: String {
         return Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "Unknown"
@@ -45,6 +46,16 @@ struct SettingsView: View {
                         } else {
                             NavigationLink("All Custom Fields") {
                                 SettingsCustomFieldsListView()
+                            }
+                        }
+                    }
+                    
+                    Section("Charts") {
+                        if (vitalsViewModel.recordTypes.isEmpty) {
+                            EmptyEntryView(text: "No Records Added")
+                        } else {
+                            NavigationLink("All Chart Records") {
+                                SettingsChartRecordsListView()
                             }
                         }
                     }
@@ -86,4 +97,5 @@ struct SettingsView: View {
 #Preview {
     SettingsView()
         .environment(GlobalDataViewModel())
+        .environment(VitalsViewModel())
 }

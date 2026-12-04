@@ -9,6 +9,7 @@ import SwiftUI
 
 struct ContentView: View {
     @State private var shoppingListViewModel = ShoppingListViewModel()
+    @State private var vitalsViewModel = VitalsViewModel()
     @State private var selectedTab: Int = 0
     @State private var isProcessingShare: Bool = false
     
@@ -43,13 +44,20 @@ struct ContentView: View {
                     .badge(shoppingListViewModel.items.count > 0 ? shoppingListViewModel.items.count : 0)
                     .tag(2)
                 
+                ChartsView()
+                    .tabItem {
+                        Label("Charts", systemImage: "chart.xyaxis.line")
+                    }
+                    .tag(3)
+                
                 SettingsView()
                     .tabItem {
                         Label("Settings", systemImage: "gear")
                     }
-                    .tag(3)
+                    .tag(4)
             }
             .environment(shoppingListViewModel)
+            .environment(vitalsViewModel)
             .onAppear {
                 shoppingListViewModel.fetchShoppingList()
             }

@@ -26,6 +26,9 @@ public enum AppError: LocalizedError, Equatable {
     case notificationScheduleFailed
     case shareAcceptFailed
     case documentPreviewFailed
+    case vitalNotFound
+    case vitalSaveFailed
+    case vitalDeleteFailed
     
     public var errorDescription: String? {
         switch self {
@@ -63,6 +66,12 @@ public enum AppError: LocalizedError, Equatable {
             return String(localized: "Unable to accept the shared medication. Please check your internet connection or try opening the invite link again.")
         case .documentPreviewFailed:
             return String(localized: "Unable to preview this document. The file may be damaged or unavailable.")
+        case .vitalNotFound:
+            return String(localized: "This record could not be found. It may have been deleted on another device.")
+        case .vitalSaveFailed:
+            return String(localized: "Unable to save this record. Please check device storage and try again.")
+        case .vitalDeleteFailed:
+            return String(localized: "Unable to delete the selected record. Please try again.")
         }
     }
 }

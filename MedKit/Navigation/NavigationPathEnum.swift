@@ -17,6 +17,8 @@ enum NavigationPathEnum: Hashable {
     case documentPreview(document: Document)
     case zoomablePhotoView(image: UIImage)
     case readOnlyMedicineForm(for: Medicine)
+    case vitalRecordDetail(id: UUID)
+    case vitalChart(id: UUID)
     
     @ViewBuilder
     var destination: some View {
@@ -43,6 +45,10 @@ enum NavigationPathEnum: Hashable {
                 .ignoresSafeArea()
         case .readOnlyMedicineForm(for: let medicine):
             ReadOnlyMedicineFormView(medicine: medicine)
+        case .vitalRecordDetail(let id):
+            VitalRecordDetailView(recordTypeId: id)
+        case .vitalChart(let id):
+            VitalChartView(recordTypeId: id)
         }
     }
 }
