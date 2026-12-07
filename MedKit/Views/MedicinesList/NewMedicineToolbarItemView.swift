@@ -19,7 +19,7 @@ struct NewMedicineToolbarItemView: View {
             }
             
             Button {
-                router.show(.cameraAndPhotoPicker)
+                router.isScannerPresented = true
             } label: {
                 Label("Scan", systemImage: "camera.viewfinder")
             }

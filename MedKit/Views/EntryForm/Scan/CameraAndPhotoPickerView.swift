@@ -13,6 +13,7 @@ import DeviceCameraService
 #endif
 
 struct CameraAndPhotoPickerView: View {
+    @Environment(\.cameraScreen) private var cameraScreen
     @State private var camera = CameraService()
     @State private var errorMessage: String?
     @State private var lastZoomFactor: CGFloat = 1.0
@@ -20,6 +21,12 @@ struct CameraAndPhotoPickerView: View {
     @State private var showFocusBox: Bool = false
     @State private var focusBoxScale: CGFloat = 1.5
     @State private var selectedPhoto: UIImage?
+    @State private var iconRotation = CameraIconRotation()
+    
+    /// The live camera is showing, rather than the preview of a taken or picked photo.
+    private var isShowingCamera: Bool {
+        camera.capturedImage == nil && selectedPhoto == nil
+    }
     
     private var displayZoomString: String {
         let userZoom = camera.currentZoomFactor / camera.baseZoomFactor
@@ -77,12 +84,32 @@ struct CameraAndPhotoPickerView: View {
             }
         }
         .task {
+            iconRotation.start()
             await setupCamera()
         }
         .onDisappear {
             camera.stopCamera()
+            iconRotation.stop()
         }
-        .toolbar(.hidden, for: .tabBar)
+        // If the layout rotates anyway (the system doesn't always honour the lock), it's upright again.
+        .onGeometryChange(for: Bool.self) { proxy in
+            proxy.size.width > proxy.size.height
+        } action: { _ in
+            iconRotation.layoutDidRotate()
+        }
+        .toolbar {
+            // The photo preview shows its own Cancel button instead.
+            if isShowingCamera {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button {
+                        cameraScreen?.close()
+                    } label: {
+                        Label("Close", systemImage: "xmark")
+                            .rotationEffect(iconRotation.angle)
+                    }
+                }
+            }
+        }
         .background(.black)
     }
 }
@@ -133,12 +160,14 @@ extension CameraAndPhotoPickerView {
             
             HStack(alignment: .center, spacing: 50) {
                 PhotoPickerView(selectedUIImage: $selectedPhoto)
+                    .rotationEffect(iconRotation.angle)
                 
                 ZStack(alignment: .top) {
                     if camera.availableLenses.count > 0 {
                         CameraCycleButtonView(buttonText: displayZoomString) {
                             try? camera.cycleLens()
                         }
+                        .rotationEffect(iconRotation.angle)
                         .offset(y: -75)
                     }
                     
@@ -152,6 +181,7 @@ extension CameraAndPhotoPickerView {
                 CameraFlashButtonView(flashMode: camera.flashMode) {
                     camera.toggleFlash()
                 }
+                .rotationEffect(iconRotation.angle)
             }
             .padding()
             .frame(maxWidth: .infinity)

@@ -9,7 +9,6 @@ import Foundation
 import SwiftUI
 
 enum NavigationPathEnum: Hashable {
-    case cameraAndPhotoPicker
     case medicineForm(for: Medicine)
     case ingredientForm(for: Ingredient, medicineEditorViewModel: MedicineEditorViewModel)
     case medicineDosage(for: DosageModel, medicineEditorViewModel: MedicineEditorViewModel)
@@ -35,8 +34,6 @@ enum NavigationPathEnum: Hashable {
     @ViewBuilder
     var destination: some View {
         switch self {
-        case .cameraAndPhotoPicker:
-            CameraAndPhotoPickerView()
         case .medicineForm(let medicine):
             MedicineFormView(medicine: medicine)
                 .keyboardToolbar()

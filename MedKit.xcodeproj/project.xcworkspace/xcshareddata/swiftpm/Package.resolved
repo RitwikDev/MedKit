@@ -1,5 +1,5 @@
 {
-  "originHash" : "a6fc947535f38928fd3b14c08c972afbc64ccbec74f1ec94b340487e58ee5988",
+  "originHash" : "49f34f39ed8d28bd9fbc5a5d6faef6f09d47933f930a6c7b111f0c5b54ac67df",
   "pins" : [
     {
       "identity" : "abseil-cpp-binary",
@@ -33,8 +33,8 @@
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/rishikdev/device-camera-service.git",
       "state" : {
-        "revision" : "e862e4396c38340bed0867cbb492b3c727b80916",
-        "version" : "2.0.1"
+        "revision" : "40b2cb34e1866d669125e488dd6556b57af1fa44",
+        "version" : "2.0.2"
       }
     },
     {

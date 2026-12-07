@@ -20,6 +20,7 @@ struct PhotoPreviewView: View {
     var scanCompletedAction: (() -> Void)? = nil
 
     @Environment(NavigationRouter.self) private var router
+    @Environment(\.cameraScreen) private var cameraScreen
     @State private var geminiManager: GeminiManager = .init()
     @State private var shouldDisableView: Bool = false
     @State private var showAlert: Bool = false
@@ -46,7 +47,9 @@ struct PhotoPreviewView: View {
                     // Restarting the camera here would race with it being stopped as the form appears;
                     // the camera screen restarts it itself when the user navigates back.
                     (scanCompletedAction ?? dismissButtonAction)()
-                    router.navigate(to: .medicineForm(for: medicine))
+                    // Close the full-screen camera and open the scanned medicine in the detail column.
+                    cameraScreen?.close()
+                    router.show(.medicineForm(for: medicine))
                 }
             case .failure:
                 showAlert.toggle()

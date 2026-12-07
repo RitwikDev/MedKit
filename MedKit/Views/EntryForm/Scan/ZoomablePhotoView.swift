@@ -59,6 +59,9 @@ public class PhotoScrollView: UIScrollView {
         self.showsHorizontalScrollIndicator = false
         self.bouncesZoom = true
         self.decelerationRate = .fast
+        // The image is centred manually in `centerImage()`. Automatic safe area insets would also offset it,
+        // and leave it shifted when the insets change on rotation.
+        self.contentInsetAdjustmentBehavior = .never
         
         // Configure the image layer
         imageView.image = image
@@ -98,6 +101,12 @@ public class PhotoScrollView: UIScrollView {
     private func configureImageScale() {
         guard let image = imageView.image, self.bounds.width > 0 else { return }
         
+        // Undo any existing zoom first. Zooming applies a scale transform to the image view,
+        // and setting its frame while that transform is applied gives the wrong size (e.g. after a rotation).
+        self.minimumZoomScale = 1
+        self.maximumZoomScale = 1
+        self.zoomScale = 1
+
         // Reset the coordinate space
         imageView.frame = CGRect(origin: .zero, size: image.size)
         self.contentSize = image.size
@@ -110,6 +119,7 @@ public class PhotoScrollView: UIScrollView {
         self.minimumZoomScale = minScale
         self.maximumZoomScale = minScale * 5.0 // Allows up to 5x magnification
         self.zoomScale = minScale
+        self.contentOffset = .zero
     }
     
     func centerImage() {

@@ -175,6 +175,11 @@ struct MedicineListView: View {
             )
             .interactiveDismissDisabled()
         }
+        // Full screen in every layout, so the camera isn't squeezed into the detail column.
+        .background {
+            // Pass the value, not a binding, so reading it here makes this view update when it changes.
+            ScannerPresenter(isPresented: router.isScannerPresented, router: router)
+        }
     }
     
     private func deleteMedicine(at offset: IndexSet) {

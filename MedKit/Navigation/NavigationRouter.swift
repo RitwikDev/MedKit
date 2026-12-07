@@ -24,6 +24,8 @@ class NavigationRouter {
     var path = NavigationPath()
     /// The column shown when the split view is collapsed. Only the router changes it; see `preferredCompactColumn`.
     private(set) var compactColumn: NavigationSplitViewColumn = .sidebar
+    /// Whether the full-screen camera for scanning a medicine is shown.
+    var isScannerPresented = false
 
     /// Binding for `NavigationSplitView(preferredCompactColumn:)`.
     ///
