@@ -14,8 +14,11 @@ struct CustomFieldDefinitionFormView: View {
     
     @Binding var customField: CustomField
     
-    @State private var label: String = ""
-    @State private var type: CustomFieldDataType = .text
+    /// Kept while the screen presenting this sheet is rebuilt (see `RouteState`), and discarded before it's presented again.
+    static let screenStateKeys = ["newCustomFieldLabel", "newCustomFieldType"]
+    
+    @RouteState("newCustomFieldLabel") private var label: String = ""
+    @RouteState("newCustomFieldType") private var type: CustomFieldDataType = .text
     
     private var customFieldExists: Bool {
         globalDataViewModel.allCustomFields.contains {

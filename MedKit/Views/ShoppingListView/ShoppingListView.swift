@@ -20,7 +20,7 @@ struct ShoppingListView: View {
     }
     
     var body: some View {
-        NavigationSplitView(preferredCompactColumn: router.preferredCompactColumn) {
+        AdaptiveSplitView {
             VStack {
                 if (viewModel.items.isEmpty) {
                     ScrollView {
@@ -79,11 +79,8 @@ struct ShoppingListView: View {
                 }
             }
             .background(backgroundColour)
-            .splitListColumn()
-        } detail: {
-            SplitDetailColumn {
-                ContentUnavailableView("Select a Medicine", systemImage: "cart")
-            }
+        } placeholder: {
+            ContentUnavailableView("Select a Medicine", systemImage: "cart")
         }
         // Screens pushed from this tab navigate within this tab's own stack.
         .environment(router)

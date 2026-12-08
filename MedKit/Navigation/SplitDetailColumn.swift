@@ -7,9 +7,71 @@
 
 import SwiftUI
 
-/// The detail column of a tab's split view: a navigation stack rooted at the router's current detail screen.
+/// A tab's list + detail navigation, driven by the `NavigationRouter` in the environment.
+///
+/// With room for two columns, the list sits beside the detail. When narrow (e.g. a folded iPhone Duo), it's a
+/// plain navigation stack with the detail pushed on top of the list. `NavigationSplitView`'s own collapsed mode
+/// isn't used: with screens pushed inside the detail column it reports the visible column unreliably, which
+/// left the wrong screen on top after Back or Save.
+struct AdaptiveSplitView<ListContent: View, Placeholder: View>: View {
+    @Environment(NavigationRouter.self) private var router
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+    @ViewBuilder let list: ListContent
+    @ViewBuilder let placeholder: Placeholder
+    /// The size class the layout was last built for. Not observed, as it's only used to notice the switch.
+    @State private var layoutSizeClass = LayoutSizeClass()
+
+    var body: some View {
+        @Bindable var router = router
+
+        // Noticed here, before the new layout's navigation stack is created, because that stack reports an
+        // empty path as soon as it appears.
+        if layoutSizeClass.value != horizontalSizeClass {
+            if layoutSizeClass.value != nil {
+                router.beginLayoutSwitch()
+            }
+            layoutSizeClass.value = horizontalSizeClass
+        }
+
+        return layout
+            .onChange(of: horizontalSizeClass) {
+                // Once the new layout has appeared.
+                DispatchQueue.main.async {
+                    router.endLayoutSwitch()
+                }
+            }
+    }
+
+    @ViewBuilder
+    private var layout: some View {
+        @Bindable var router = router
+
+        if horizontalSizeClass == .compact {
+            NavigationStack(path: $router.stack) {
+                list
+                    .navigationDestination(for: NavigationPathEnum.self) { route in
+                        route.destination
+                    }
+            }
+        } else {
+            NavigationSplitView {
+                list
+            } detail: {
+                SplitDetailColumn {
+                    placeholder
+                }
+            }
+        }
+    }
+}
+
+private final class LayoutSizeClass {
+    var value: UserInterfaceSizeClass?
+}
+
+/// The detail column of a two-column layout: a navigation stack rooted at the router's current detail screen.
 /// Screens pushed with `NavigationRouter.navigate(to:)` stack up inside this column.
-struct SplitDetailColumn<Placeholder: View>: View {
+private struct SplitDetailColumn<Placeholder: View>: View {
     @Environment(NavigationRouter.self) private var router
     @ViewBuilder let placeholder: Placeholder
 
@@ -30,35 +92,5 @@ struct SplitDetailColumn<Placeholder: View>: View {
                 route.destination
             }
         }
-    }
-}
-
-/// Tracks the list column of a tab's split view so the router knows when the user goes Back to the list
-/// while the split view is collapsed (e.g. a folded iPhone Duo).
-private struct SplitListColumnModifier: ViewModifier {
-    @Environment(NavigationRouter.self) private var router
-    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
-    /// Set when a detail screen covers the list in the collapsed layout.
-    @State private var isCoveredByDetail = false
-
-    func body(content: Content) -> some View {
-        content
-            .onDisappear {
-                isCoveredByDetail = horizontalSizeClass == .compact && router.compactColumn == .detail
-            }
-            .onAppear {
-                // The list is back on screen after a detail covered it, so the user went Back.
-                if isCoveredByDetail {
-                    isCoveredByDetail = false
-                    router.popToRoot()
-                }
-            }
-    }
-}
-
-extension View {
-    /// Attach to the content of a split view's list column. See `SplitListColumnModifier`.
-    func splitListColumn() -> some View {
-        modifier(SplitListColumnModifier())
     }
 }

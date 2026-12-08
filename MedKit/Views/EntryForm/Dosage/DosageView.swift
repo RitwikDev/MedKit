@@ -18,10 +18,11 @@ struct DosageView: View {
     
     @Environment(\.dismiss) private var dismiss
     
-    @State private var draftDosage: DosageModel
-    @State private var draftDoseQuantityString: String = ""
-    @State private var selectedDay: Day = .sunday
-    @State private var selectedDates: Set<DateComponents> = []
+    // Unsaved until Done is tapped, so kept while the screen is rebuilt (see `RouteState`).
+    @RouteState private var draftDosage: DosageModel
+    @RouteState("draftDoseQuantityString") private var draftDoseQuantityString: String = ""
+    @RouteState("selectedDay") private var selectedDay: Day = .sunday
+    @RouteState("selectedDates") private var selectedDates: Set<DateComponents> = []
     
     @State private var showToast: Bool = false
     @State private var toastMessage: String = ""
@@ -57,12 +58,12 @@ struct DosageView: View {
     init(dosage: DosageModel, medicineEditorViewModel: MedicineEditorViewModel) {
         self.dosage = dosage
         self.medicineEditorViewModel = medicineEditorViewModel
-        self._draftDosage = State(initialValue: dosage)
+        self._draftDosage = RouteState(wrappedValue: dosage, "draftDosage")
         
         let doseQuantity = dosage.dosageQuantity == nil ? "" : String(dosage.dosageQuantity ?? 0)
-        self._draftDoseQuantityString = State(initialValue: doseQuantity)
-        self._selectedDay = State(initialValue: dosage.selectedDays.first ?? .sunday)
-        self._selectedDates = State(initialValue: Set(dosage.selectedDates))
+        self._draftDoseQuantityString = RouteState(wrappedValue: doseQuantity, "draftDoseQuantityString")
+        self._selectedDay = RouteState(wrappedValue: dosage.selectedDays.first ?? .sunday, "selectedDay")
+        self._selectedDates = RouteState(wrappedValue: Set(dosage.selectedDates), "selectedDates")
     }
     
     private var isDoneButtonDisabled: Bool {

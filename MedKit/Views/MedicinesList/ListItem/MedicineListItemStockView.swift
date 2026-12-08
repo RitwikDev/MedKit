@@ -37,7 +37,7 @@ struct MedicineListItemStockView: View {
             label: {
                 Image(systemName: "minus")
                     .frame(width: 44, height: 44)
-                    .roundedRectBackground(colour: .blue)
+                    .roundedRectBackground(colour: Color(uiColor: .systemBlue))
                     .foregroundStyle(.white)
                     .shadow(color: .black, radius: 10)
             }
@@ -50,7 +50,7 @@ struct MedicineListItemStockView: View {
             label: {
                 Image(systemName: "plus")
                     .frame(width: 44, height: 44)
-                    .roundedRectBackground(colour: .blue)
+                    .roundedRectBackground(colour: Color(uiColor: .systemBlue))
                     .foregroundStyle(.white)
                     .shadow(color: .black, radius: 10)
             }

@@ -7,6 +7,14 @@
 
 import SwiftUI
 
+/// A request to show `VitalEntryFormView` for a record type.
+struct VitalEntrySheet: Identifiable {
+    let id = UUID()
+    let recordTypeId: UUID
+    /// The entry to edit, or nil to add a new one.
+    var entry: VitalEntry? = nil
+}
+
 /// A sheet for adding a new entry or editing an existing one.
 struct VitalEntryFormView: View {
     @Environment(\.dismiss) private var dismiss

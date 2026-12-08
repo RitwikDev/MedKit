@@ -18,9 +18,10 @@ struct MedicineCustomFieldStepperView: View {
     
     @Environment(\.dismiss) private var dismiss
     @Environment(GlobalDataViewModel.self) private var globalDataViewModel
-    @State private var step = StepsEnum.chooseField.rawValue
-    @State private var selectedCustomField: CustomField = .init()
-    @State private var customFieldValue: CustomFieldValue = .init()
+    // Kept while the screen is rebuilt (see `RouteState`), so a field that's half added isn't lost.
+    @RouteState("step") private var step = StepsEnum.chooseField.rawValue
+    @RouteState("selectedCustomField") private var selectedCustomField: CustomField = .init()
+    @RouteState("customFieldValue") private var customFieldValue: CustomFieldValue = .init()
     @State private var showAlert: Bool = false
     @State private var alertMessage: String = ""
     

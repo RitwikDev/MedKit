@@ -14,8 +14,6 @@ struct VitalRecordDetailView: View {
     
     let recordTypeId: UUID
     
-    @State private var isAddEntrySheetPresented: Bool = false
-    @State private var entryBeingEdited: VitalEntry? = nil
     @State private var showDeleteAlert: Bool = false
     /// Set when the user confirms deletion. The record is deleted once this view has finished popping,
     /// so it doesn't briefly show "Record Not Found" and the row animates out of the list instead.
@@ -68,7 +66,7 @@ struct VitalRecordDetailView: View {
                 } else {
                     ForEach(recordType.entries) { entry in
                         Button {
-                            entryBeingEdited = entry
+                            router.vitalEntrySheet = VitalEntrySheet(recordTypeId: recordType.id, entry: entry)
                         } label: {
                             VitalEntryRowView(recordType: recordType, entry: entry)
                         }
@@ -110,17 +108,11 @@ struct VitalRecordDetailView: View {
                 .disabled(recordType.entries.isEmpty)
                 
                 Button {
-                    isAddEntrySheetPresented = true
+                    router.vitalEntrySheet = VitalEntrySheet(recordTypeId: recordType.id)
                 } label: {
                     Label("Add Entry", systemImage: "plus")
                 }
             }
-        }
-        .sheet(isPresented: $isAddEntrySheetPresented) {
-            VitalEntryFormView(recordType: recordType)
-        }
-        .sheet(item: $entryBeingEdited) { entry in
-            VitalEntryFormView(recordType: recordType, entry: entry)
         }
     }
 }

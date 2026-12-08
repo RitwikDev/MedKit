@@ -23,12 +23,13 @@ struct MedicineCustomFieldFormView: View {
     let customFieldDefinition: CustomField
     @Binding var customFieldValue: CustomFieldValue
     
-    @State private var text: String = ""
-    @State private var date: Date = .now
-    @State private var textList: [TextFieldListItem] = []
-    @State private var selectedUIImages: [UIImageDocument] = []
+    // The value being entered, kept while the screen is rebuilt (see `RouteState`).
+    @RouteState("customFieldText") private var text: String = ""
+    @RouteState("customFieldDate") private var date: Date = .now
+    @RouteState("customFieldTextList") private var textList: [TextFieldListItem] = []
+    @RouteState("customFieldImages") private var selectedUIImages: [UIImageDocument] = []
     @State private var imageToPreview: IdentifiableUIImage?
-    @State private var selectedDocuments: [Document] = []
+    @RouteState("customFieldDocuments") private var selectedDocuments: [Document] = []
     @State private var documentToPreview: Document?
     
     @FocusState private var focusedFieldID: UUID?

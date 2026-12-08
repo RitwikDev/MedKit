@@ -13,8 +13,11 @@ struct AddCustomFieldsView: View {
     let medicineEditorViewModel: MedicineEditorViewModel
 
     @Environment(GlobalDataViewModel.self) private var globalDataViewModel
-    @State private var isSheetPresented = false
-    @State private var searchText = ""
+    @Environment(NavigationRouter.self) private var router: NavigationRouter?
+    @Environment(\.screenRoute) private var screenRoute
+    // Kept while the screen is rebuilt (see `RouteState`).
+    @RouteState("isNewCustomFieldSheetPresented") private var isSheetPresented = false
+    @RouteState("customFieldSearchText") private var searchText = ""
     
     init(selectedCustomField: Binding<CustomField>, medicineEditorViewModel: MedicineEditorViewModel) {
         self._selectedCustomField = selectedCustomField
@@ -34,14 +37,14 @@ struct AddCustomFieldsView: View {
             ToolbarItem(placement: .confirmationAction) {
                 if #available(iOS 26.0, *) {
                     Button {
-                        self.isSheetPresented = true
+                        presentNewFieldSheet()
                     } label: {
                         Label("Create New", systemImage: "plus")
                     }
                     .buttonStyle(.glassProminent)
                 } else {
                     Button {
-                        self.isSheetPresented = true
+                        presentNewFieldSheet()
                     } label: {
                         Label("Create New", systemImage: "plus")
                             .labelStyle(.iconOnly)
@@ -52,6 +55,14 @@ struct AddCustomFieldsView: View {
         .sheet(isPresented: $isSheetPresented) {
             CustomFieldDefinitionFormView(customField: $selectedCustomField)
         }
+    }
+    
+    private func presentNewFieldSheet() {
+        // Start the new field blank, rather than with what was typed the last time the sheet was open.
+        if let router, let screenRoute {
+            router.discardScreenStates(for: screenRoute, keys: CustomFieldDefinitionFormView.screenStateKeys)
+        }
+        isSheetPresented = true
     }
     
     var availableCustomFields: some View {

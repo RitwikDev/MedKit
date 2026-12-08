@@ -31,9 +31,9 @@ struct MedicineFormView: View {
         isNewMedicine ? Text("New Medicine") : Text(medicine.name)
     }
         
-    init(medicine: Medicine) {
+    init(medicine: Medicine, editor: MedicineEditorViewModel? = nil) {
         self.medicine = medicine
-        self._medicineEditorViewModel = State(initialValue: .init(medicine: medicine))
+        self._medicineEditorViewModel = State(initialValue: editor ?? .init(medicine: medicine))
     }
     
     var body: some View {
@@ -126,6 +126,17 @@ struct MedicineFormView: View {
     private func handleSave() throws {
         try medicineEditorViewModel.saveMedicine()
         router.popToRoot()
+    }
+}
+
+/// Opens the medicine form with the router's editor for it, so unsaved edits survive the layout switching
+/// between one and two columns (e.g. folding an iPhone Duo), which rebuilds the form.
+struct MedicineFormRoute: View {
+    let medicine: Medicine
+    @Environment(NavigationRouter.self) private var router
+
+    var body: some View {
+        MedicineFormView(medicine: medicine, editor: router.medicineEditor(for: medicine))
     }
 }
 

@@ -31,11 +31,17 @@ enum NavigationPathEnum: Hashable {
         }
     }
     
-    @ViewBuilder
+    /// The screen for this route, which keeps its `RouteState` while it stays open.
     var destination: some View {
+        screen
+            .environment(\.screenRoute, self)
+    }
+    
+    @ViewBuilder
+    private var screen: some View {
         switch self {
         case .medicineForm(let medicine):
-            MedicineFormView(medicine: medicine)
+            MedicineFormRoute(medicine: medicine)
                 .keyboardToolbar()
         case .ingredientForm(let ingredient, let medicineEditorViewModel):
             IngredientEntryView(ingredient: ingredient, medicineEditorViewModel: medicineEditorViewModel)

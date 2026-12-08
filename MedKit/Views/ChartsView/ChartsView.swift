@@ -27,7 +27,7 @@ struct ChartsView: View {
     }
     
     var body: some View {
-        NavigationSplitView(preferredCompactColumn: router.preferredCompactColumn) {
+        AdaptiveSplitView {
             Group {
                 if viewModel.recordTypes.isEmpty {
                     ScrollView {
@@ -82,9 +82,6 @@ struct ChartsView: View {
             .onChange(of: viewModel.recordTypes.map(\.id)) { oldIDs, newIDs in
                 router.dismissDetailIfRemoved(oldIDs: oldIDs, newIDs: newIDs)
             }
-            .sheet(isPresented: $isAddRecordTypeSheetPresented) {
-                AddVitalRecordTypeView(availablePresets: availablePresets)
-            }
             .alert("Delete Record", isPresented: $showDeleteAlert, presenting: recordTypeToDelete) { recordType in
                 Button("Cancel", role: .cancel) { }
                 Button("Delete", role: .destructive) {
@@ -109,10 +106,17 @@ struct ChartsView: View {
                 }
             }
             .background(backgroundColour)
-            .splitListColumn()
-        } detail: {
-            SplitDetailColumn {
-                ContentUnavailableView("Select a Record", systemImage: "chart.xyaxis.line")
+        } placeholder: {
+            ContentUnavailableView("Select a Record", systemImage: "chart.xyaxis.line")
+        }
+        // Sheets are presented from outside the list + detail layout, which is rebuilt when switching between
+        // one and two columns (e.g. folding an iPhone Duo), so they stay open with what's been entered.
+        .sheet(isPresented: $isAddRecordTypeSheetPresented) {
+            AddVitalRecordTypeView(availablePresets: availablePresets)
+        }
+        .sheet(item: $router.vitalEntrySheet) { sheet in
+            if let recordType = viewModel.recordType(withId: sheet.recordTypeId) {
+                VitalEntryFormView(recordType: recordType, entry: sheet.entry)
             }
         }
         // Screens pushed from this tab navigate within this tab's own stack.

@@ -12,12 +12,12 @@ struct IngredientEntryView: View {
     let medicineEditorViewModel: MedicineEditorViewModel
     
     @Environment(\.dismiss) private var dismiss
-    @State private var draftIngredient: Ingredient
+    @RouteState private var draftIngredient: Ingredient
     
     init(ingredient: Ingredient, medicineEditorViewModel: MedicineEditorViewModel) {
         self.ingredient = ingredient
         self.medicineEditorViewModel = medicineEditorViewModel
-        self._draftIngredient = State(initialValue: ingredient)
+        self._draftIngredient = RouteState(wrappedValue: ingredient, "draftIngredient")
     }
     
     private var isEditingIngredient: Bool {

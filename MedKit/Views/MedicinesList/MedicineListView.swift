@@ -42,9 +42,9 @@ struct MedicineListView: View {
         }
     }
     
-    /// True when the split view is collapsed to one column with a medicine on top, so the tab bar should hide.
+    /// True when there's one column and a medicine is pushed on top of the list, so the tab bar should hide.
     private var isShowingCollapsedDetail: Bool {
-        horizontalSizeClass == .compact && router.compactColumn == .detail
+        horizontalSizeClass == .compact && router.detail != nil
     }
     
     private var backgroundColour: Color {
@@ -54,7 +54,7 @@ struct MedicineListView: View {
     var body: some View {
         @Bindable var medicineViewModel = medicineViewModel
         
-        NavigationSplitView(preferredCompactColumn: router.preferredCompactColumn) {
+        AdaptiveSplitView {
             VStack {
                 if (medicineViewModel.medicines.isEmpty) {
                     ScrollView {
@@ -159,11 +159,8 @@ struct MedicineListView: View {
                 }
             }
             .background(backgroundColour)
-            .splitListColumn()
-        } detail: {
-            SplitDetailColumn {
-                ContentUnavailableView("Select a Medicine", systemImage: "pills")
-            }
+        } placeholder: {
+            ContentUnavailableView("Select a Medicine", systemImage: "pills")
         }
         .searchable(text: $searchQuery)
         .sheet(isPresented: $isControlsSheetOpen) {
