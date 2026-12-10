@@ -7,6 +7,7 @@
 
 import FirebaseAppCheck
 import FirebaseCore
+import FirebaseCrashlytics
 import SwiftUI
 
 class MyAppCheckProviderFactory: NSObject, AppCheckProviderFactory {

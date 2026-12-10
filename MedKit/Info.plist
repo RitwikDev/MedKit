@@ -6,6 +6,8 @@
 	<true/>
 	<key>Local Network Usage Description</key>
 	<string>Stream video from Mac companion application.</string>
+	<key>NSApplicationCrashOnException</key>
+	<true/>
 	<key>UIBackgroundModes</key>
 	<array>
 		<string>remote-notification</string>

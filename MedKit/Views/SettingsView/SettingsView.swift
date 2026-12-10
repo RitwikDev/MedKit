@@ -12,10 +12,14 @@ struct SettingsView: View {
     @Environment(GlobalDataViewModel.self) private var globalDataViewModel
     @Environment(VitalsViewModel.self) private var vitalsViewModel
     
-    var applicationVersion: String {
+    private var applicationVersionNumber: String {
         return Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "Unknown"
     }
-    
+
+    private var applicationBuildNumber: String {
+        return Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "Unknown"
+    }
+
     var body: some View {
         NavigationStack {
             VStack {
@@ -67,7 +71,7 @@ struct SettingsView: View {
                     }
                     
                     Section("Version") {
-                        Text(applicationVersion)
+                        Text("\(applicationVersionNumber) (\(applicationBuildNumber))")
                     }
                 }
             }
