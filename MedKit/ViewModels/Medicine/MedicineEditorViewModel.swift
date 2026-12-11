@@ -35,6 +35,10 @@ class MedicineEditorViewModel {
     var medicine: Medicine
     var errorMessage: String?
 
+    /// Whether the user has entered a stock quantity. `StockModel.quantity` is non-optional and uses 0 for
+    /// an empty field, so this flag is needed to tell an explicit "0" apart from a missing quantity.
+    var isStockQuantityEntered: Bool
+
     /// The medicine as it was when the editor opened, used to tell manual shopping list additions from automatic ones.
     private let originalMedicine: Medicine
     
@@ -53,6 +57,7 @@ class MedicineEditorViewModel {
     ) {
         self.medicine = medicine
         self.originalMedicine = medicine
+        self.isStockQuantityEntered = medicine.stock != nil
         self.notificationManager = notificationManager
         self.writeManager = writeManager
         self.readManager = readManager
@@ -225,10 +230,10 @@ class MedicineEditorViewModel {
         }
         
         if let stock = medicine.stock {
-            let isQuantityZero = stock.quantity == 0
-            let isUnitEmpty = stock.unit.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-            
-            if isQuantityZero != isUnitEmpty {
+            let hasQuantity = isStockQuantityEntered
+            let hasUnit = !stock.unit.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+
+            if hasQuantity != hasUnit {
                 errorMessage = String(localized: "Please provide both the stock quantity and unit.")
                 throw ValidationError(errorDescription: errorMessage)
             }

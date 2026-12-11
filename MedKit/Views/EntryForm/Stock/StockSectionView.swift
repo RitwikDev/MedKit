@@ -176,7 +176,9 @@ struct StockSectionView: View {
         // ALWAYS push intermediate state up so the ViewModel can see exactly what the user typed.
         let isQuantityEmpty = quantityString.trimmedIsEmpty
         let isUnitEmpty = unitString.trimmedIsEmpty
-        
+
+        medicineViewModel.isStockQuantityEntered = !isQuantityEmpty
+
         if isQuantityEmpty && isUnitEmpty {
             medicineViewModel.medicine.stock = nil
         } else {
